@@ -2441,6 +2441,11 @@ log showed, and what changed:
   — master1-raspi's SD card measured 14.7 ms a write against 2.7–2.9 ms on the VMs, IO pressure 8.7 %
   against 3.6–5.5 %. The restarts were HIGHER on the VMs: a component only loses a lease it holds, so the
   restarts land on the lease holders, not on the slow disk. The playbook says so.
+  Its first `when` was too wide and the bench caught it the same afternoon: `control.?plane` matched
+  every node listing (the role is "control-plane") and `etcd` every master's host snapshot, so the
+  playbook rode into A01 and A05 from tool evidence in 5 of 8 attempts. A static pod's name now counts
+  only next to crash/restarted/back-off (alert text, events, a CrashLoopBackOff row), never in a
+  listing of restart counts.
 - **The Runbook guard dropped good commands.** 15 lines in 20 h, all reads with a quoted `|` in a grep
   pattern (`grep -E 'kube-vip|kube-scheduler'`). `scan()` splits like a shell now; the backend's habit of
   joining steps with ` | ` is cut apart by `splitJoined`. All eight logged drops replay as kept.

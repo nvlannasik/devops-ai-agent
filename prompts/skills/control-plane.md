@@ -1,7 +1,7 @@
 ---
 name: control-plane
 description: Control-plane components restarting together — they lost leader election because etcd writes are slow; the pods are the symptom
-when: kube-(?:apiserver|controller-manager|scheduler|vip)-|leader ?election|leaderelection|failed to renew lease|plndr-cp-lock|etcdserver|\betcd\b|control.?plane
+when: (?:crash ?loop|restarting|back-?off)[^\n]{0,80}\bkube-(?:apiserver|controller-manager|scheduler|vip)-|\bkube-(?:apiserver|controller-manager|scheduler|vip)-[^\n]{0,80}\b(?:restarted|crash ?loop|back-?off)|leader ?election lost|leaderelection lost|failed to renew lease|plndr-cp-lock|etcdserver: request timed out
 ---
 
 `kube-controller-manager-*`, `kube-scheduler-*` and `kube-vip-*` restarting on more than one master

@@ -44,3 +44,27 @@ test("the playbook's own words pass the unsafe-advice gate", () => {
   const evidence = "kube-apiserver-master1-raspi kube-controller-manager-master2-vm kube-scheduler-master3-vm";
   assert.deepEqual(unsafeAdvice(body, evidence), []);
 });
+
+// Bench 2026-11-30: `control.?plane` matched every node listing (the role is "control-plane") and
+// `etcd` every master's host snapshot, so the playbook rode into A01 and A05 — a missing config key
+// and a pod Pending on CPU — from tool evidence. A static pod's NAME is evidence of this failure only
+// next to the words that say it is failing.
+test("tool evidence selects it only when a control-plane component is failing, not when one is listed", () => {
+  const r = loadSkills(resolveSkillsDir());
+  const picks = (text: string) => r.select(text, new Set()).selected.some((s) => s.name === "control-plane");
+  const nodes = JSON.stringify([
+    { name: "master1-raspi", status: "True", roles: ["control-plane"], taints: ["node-role.kubernetes.io/control-plane:NoSchedule"] },
+    { name: "worker1-raspi", status: "True", roles: [] },
+  ]);
+  const pods = JSON.stringify({ pods: [
+    { name: "kube-scheduler-master3-vm", namespace: "kube-system", status: "Running", ready: true, restarts: 424 },
+    { name: "kube-vip-master2-vm", namespace: "kube-system", status: "Running", ready: true, restarts: 466 },
+  ] });
+  const snapshot = JSON.stringify({ processes: [{ name: "etcd", where: "etcd.service", rss: "212Mi" }], services: [{ unit: "etcd.service", memory: "230Mi" }] });
+  assert.equal(picks(nodes), false, "a node listing");
+  assert.equal(picks(pods), false, "a kube-system pod listing with restart counts");
+  assert.equal(picks(snapshot), false, "a master's host snapshot");
+  assert.ok(picks("Warning BackOff: Back-off restarting failed container kube-scheduler in pod kube-scheduler-master3-vm_kube-system"));
+  assert.ok(picks('{"name":"kube-vip-master2-vm","status":"CrashLoopBackOff","ready":false}'));
+  assert.ok(picks("E1130 04:12:07 leaderelection.go:430] error retrieving resource lock: context deadline exceeded\nleaderelection lost"));
+});
