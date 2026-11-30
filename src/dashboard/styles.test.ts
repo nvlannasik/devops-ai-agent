@@ -9,8 +9,8 @@ import { STYLES } from "./styles.js";
 // both numbers on purpose (2026-10-26: /people, the harness bars and bench folds, then the incident header and params;
 // 2026-11-18: /nodes, then the multi-cluster hosts pages and their icons; 2026-11-19: the /topology list).
 test("STYLES bytes are pinned", () => {
-  assert.equal(STYLES.length, 209336);
-  assert.equal(createHash("sha256").update(STYLES).digest("hex"), "195885351637271472b199a747c7a94f1dc36f13ede54521359c8aeed7abcbbe");
+  assert.equal(STYLES.length, 206625);
+  assert.equal(createHash("sha256").update(STYLES).digest("hex"), "5c0d631258895bf34062e5008cbd9765c7881ae1370ba64386235a4c72cac646");
 });
 
 test("no stylesheet chunk interpolates", () => {
@@ -67,22 +67,15 @@ test("the rail is an ink scope, and so is the top bar once it lies over the page
   assert.doesNotMatch(STYLES, /--glass/);
 });
 
-// The filled tile inverts its own colours, so each thing inside it has to be told. The sub-line
-// is the one that is easy to lose: --text-dim on the accent is unreadable in both schemes.
-test("the lead tile restates every colour it inverts", () => {
-  const rule = (selector: string): string => {
-    const at = STYLES.indexOf(`\n${selector} {`);
-    assert.ok(at >= 0, `no rule for ${selector}`);
-    return STYLES.slice(at, STYLES.indexOf("}", at));
-  };
-  const tile = rule(".stat[data-lead]");
-  assert.match(tile, /background: var\(--accent\)/);
-  assert.match(tile, /color: var\(--on-accent\)/);
-  assert.match(rule(".stat[data-lead] dt, .stat[data-lead] dd span"), /color: color-mix\(in srgb, var\(--on-accent\) 85%, var\(--accent\)\)/);
-  // untoned, the chip is a wash of the tile's own ink; toned (incidents are open), the
-  // severity chip keeps its own vocabulary on a tile that is otherwise the accent
-  assert.match(rule(".stat[data-lead]:not([data-tone]) .kpi-icon"), /color: var\(--on-accent\)/);
-  assert.match(rule(".stat[data-lead][data-tone] .kpi-icon"), /background: var\(--tint\); color: var\(--ink\)/);
+// The lead tile is a card like its three neighbours; only its figure takes the accent. It was
+// filled with the accent until the unslop pass of 2026-12-01 — the loudest block on the screen,
+// louder than the chart, and a slab of lavender in dark mode. No KPI tile carries a glyph chip.
+test("the lead tile is a card whose figure takes the accent", () => {
+  const at = STYLES.indexOf("\n.stat[data-lead] dd {");
+  assert.ok(at >= 0, "no rule for the lead figure");
+  assert.match(STYLES.slice(at, STYLES.indexOf("}", at)), /color: var\(--accent\)/);
+  assert.doesNotMatch(STYLES, /\n\.stat\[data-lead\] \{/, "the tile itself is not filled");
+  assert.doesNotMatch(STYLES, /\.stat[^{]*\.kpi-icon/, "no glyph chip on a KPI tile");
 });
 
 test("the sheet is served under a name that is a hash of its own bytes", async () => {

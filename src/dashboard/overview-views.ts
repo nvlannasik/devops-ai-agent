@@ -188,10 +188,10 @@ export function overviewPage(
      ${statList(
        [
          {
-           icon: ICON.incidents, label: "Open", value: fmtInt(open),
+           label: "Open", value: fmtInt(open),
            sub: `of ${fmtInt(o.totalIncidents)} investigated`,
            tone: open > 0 ? "critical" : undefined,
-           delta: delta(open, o.prev.openIncidents, { better: "lower" }),
+           delta: delta(open, o.prev.openIncidents, { better: "lower", vs: `prev ${o.range}` }),
            // The tile and the list are the same fact at two zoom levels, so the tile is the way
            // in. This is the page's most-wanted next step: the reader who sees a count of open
            // incidents wants to know WHICH.
@@ -201,9 +201,9 @@ export function overviewPage(
            lead: true,
          },
          {
-           icon: ICON.check, label: "Resolved", value: fmtPct(o.resolvedIncidents, o.totalIncidents),
+           label: "Resolved", value: fmtPct(o.resolvedIncidents, o.totalIncidents),
            sub: `${o.resolvedIncidents} of ${o.totalIncidents}`,
-           delta: delta(resolvedPct, prevResolved, { better: "higher", unit: "pp" }),
+           delta: delta(resolvedPct, prevResolved, { better: "higher", unit: "pp", vs: `prev ${o.range}` }),
            href: "/incidents?resolved=true",
            hrefLabel: `Resolved — see the ${fmtInt(o.resolvedIncidents)} incidents that closed`,
          },
@@ -211,12 +211,12 @@ export function overviewPage(
          // open. Everything else on the shelf counts incidents; this one is the only tile that
          // says anything about how well they are being handled.
          {
-           icon: ICON.repeat, label: "Mean time to resolve", value: fmtDuration(o.mttrMs),
+           label: "Mean time to resolve", value: fmtDuration(o.mttrMs),
            sub: `over ${fmtInt(o.resolvedIncidents)} resolved`,
-           delta: delta(o.mttrMs, o.prev.mttrMs, { better: "lower", unit: "duration" }),
+           delta: delta(o.mttrMs, o.prev.mttrMs, { better: "lower", unit: "duration", vs: `prev ${o.range}` }),
          },
          {
-           icon: ICON.wrench, label: "Remediation verified", value: fmtPct(recovered, verdicts),
+           label: "Remediation verified", value: fmtPct(recovered, verdicts),
            sub: `${fmtInt(recovered)} of ${fmtInt(verdicts)} recovered · ${fmtInt(o.remediationSucceeded)} of ${fmtInt(remediationTotal)} calls succeeded`,
            // A single remediation that left the workload worse outranks whatever the percentage
            // says. The tone is what makes the tile impossible to skim past; the count is in the
@@ -228,7 +228,7 @@ export function overviewPage(
      <section class="card chart-card">
        <header class="chart-head">
          <p class="figure"><b>${esc(fmtInt(o.totalIncidents))}</b><span>incidents investigated</span></p>
-         <span class="chart-window">last ${esc(WINDOW_LABEL[o.range])} · ${esc(o.seriesUnit)}</span>
+         <span class="chart-window">Last ${esc(WINDOW_LABEL[o.range])} · ${esc(o.seriesUnit)}</span>
        </header>
        ${lineChart(o.weekly, { label: `incidents ${o.seriesUnit}` })}
      </section>
@@ -239,9 +239,9 @@ export function overviewPage(
          ${statList(
            [
              {
-               icon: ICON.speech, label: "Replies", value: fmtInt(feedbackTotal),
+               label: "Replies", value: fmtInt(feedbackTotal),
                sub: `${fmtInt(o.feedback.resolved ?? 0)} confirmed fixed`,
-               delta: delta(feedbackTotal, o.prev.feedbackTotal, { better: "higher" }),
+               delta: delta(feedbackTotal, o.prev.feedbackTotal, { better: "higher", vs: `prev ${o.range}` }),
              },
              // Not "failed" — that was the call erroring, and it is in the tile above. This is
              // the workload ending up WORSE after a change the agent proposed, which is the most
@@ -249,7 +249,7 @@ export function overviewPage(
              // all. It keeps its place even at zero: a reader has to be able to see that the
              // answer is none, rather than infer it from an absence.
              {
-               icon: ICON.wrench, label: "Made it worse", value: fmtInt(worse),
+               label: "Made it worse", value: fmtInt(worse),
                sub: `${fmtInt(unchanged)} not fixed · ${fmtInt(inconclusive + o.verdictsPending)} unverified`,
                tone: worse > 0 ? "critical" : undefined,
                // Only when there are any. A tile reading zero has nothing to show, and a link

@@ -159,13 +159,12 @@ export function memoryKeyPage(
      <h1 translate="no">${esc(key.alertname)}</h1>
      <p class="meta">Namespace ${nsLabel(key.namespace)}</p>
      ${statList([
-       { icon: ICON.speech, label: "Confirmed causes", value: fmtInt(d.learned.length), sub: d.learned.length ? "recalled first, as fact" : "none yet — @agent learn adds one" },
-       { icon: ICON.memory, label: "Agent RCAs", value: fmtInt(d.rcas.length), sub: "recalled as a hypothesis" },
-       { icon: ICON.wrench, label: "Remediations", value: fmtInt(d.remediations.length), sub: "that ran on this key" },
+       { label: "Confirmed causes", value: fmtInt(d.learned.length), sub: d.learned.length ? "recalled first, as fact" : "none yet — @agent learn adds one" },
+       { label: "Agent RCAs", value: fmtInt(d.rcas.length), sub: "recalled as a hypothesis" },
+       { label: "Remediations", value: fmtInt(d.remediations.length), sub: "that ran on this key" },
        // No tone: the figure is the recoveries. A "worse" verdict is named in the sub-line,
        // where colouring the tile would have painted the good number red.
        {
-         icon: ICON.check,
          label: "Recovered",
          value: fmtInt(d.remediations.filter((r) => r.verdict === "recovered").length),
          sub:
@@ -236,10 +235,10 @@ export function threadsPage(threads: ThreadSummary[], incidents: ReadonlyMap<str
       lede: "The conversation each Slack thread still holds — what the model reads on that thread's next turn. Kept 24 hours after the last message.",
     })}
      ${statList([
-       { icon: ICON.chats, label: "Threads held", value: fmtInt(held), sub: held === 1 ? "one conversation" : "in Redis now" },
-       { icon: ICON.layers, label: "Messages", value: fmtInt(messages), sub: held ? `${fmtInt(Math.round(messages / held))} a thread on average` : "none held" },
-       { icon: ICON.check, label: "RCA sent", value: fmtInt(rca), sub: `of ${fmtInt(held)} threads` },
-       { icon: ICON.repeat, label: "Next to expire", value: soonest === null ? "—" : fmtTtl(soonest), sub: soonest === null ? "nothing expires in-memory" : "then the thread is forgotten" },
+       { label: "Threads held", value: fmtInt(held), sub: held === 1 ? "one conversation" : "in Redis now" },
+       { label: "Messages", value: fmtInt(messages), sub: held ? `${fmtInt(Math.round(messages / held))} a thread on average` : "none held" },
+       { label: "RCA sent", value: fmtInt(rca), sub: `of ${fmtInt(held)} threads` },
+       { label: "Next to expire", value: soonest === null ? "—" : fmtTtl(soonest), sub: soonest === null ? "nothing expires in-memory" : "then the thread is forgotten" },
      ])}
      ${panel(
        "Threads",
@@ -334,7 +333,7 @@ export function threadPage(t: ThreadMemory | null, inc: ThreadIncident | null, n
         role === "agent" ? (calls ? `agent · ${fmtInt(calls)} call${calls === 1 ? "" : "s"}` : "agent · answer")
         : role === "tool" ? `tools · ${fmtInt(results)} result${results === 1 ? "" : "s"}`
         : "user";
-      const headHtml = `<span class="turn-who">${esc(label)}</span><span class="meta">#${esc(i + 1)}</span>${i === 0 ? badge("pinned", "info") : ""}`;
+      const headHtml = `<span class="turn-who">${esc(label.charAt(0).toUpperCase() + label.slice(1))}</span><span class="meta">#${esc(i + 1)}</span>${i === 0 ? badge("pinned", "info") : ""}`;
       // The pinned first message is the alert plus everything the agent was handed with it — time
       // context, the change timeline, recall — often a screen or two. It folds, so the turns
       // that follow are not pushed below the fold; its own heading says what it holds.

@@ -27,9 +27,8 @@ export function harnessPage(v: HarnessView, openIncidents?: number): string {
   const slowest = v.llm?.[0];
 
   const shelf = statList([
-    { icon: ICON.incidents, label: "Investigations · 7d", value: fmtInt(v.runs7), sub: `${fmtInt(v.runs30)} in 30 days · incl. Slack mentions` },
+    { label: "Investigations · 7d", value: fmtInt(v.runs7), sub: `${fmtInt(v.runs30)} in 30 days · incl. Slack mentions` },
     {
-      icon: ICON.harness,
       label: "Gate fires · 30d",
       value: fmtInt(totalFires),
       sub: v.runs30 > 0 ? `${(totalFires / v.runs30).toFixed(1)}× per investigation` : "no investigations yet",
@@ -37,7 +36,6 @@ export function harnessPage(v: HarnessView, openIncidents?: number): string {
     {
       // The tile a reader should act on: a run that hit a ceiling answered from whatever it had.
       // Counted in fires, so a run that hits both ceilings counts twice — rare, and said here.
-      icon: ICON.incidents,
       label: "Hit a ceiling · 30d",
       value: fmtInt(ceilingHits),
       sub: v.runs30 > 0 ? `out of iterations or time · ${fmtInt(v.runs30)} runs` : "no investigations yet",
@@ -46,7 +44,6 @@ export function harnessPage(v: HarnessView, openIncidents?: number): string {
       hrefLabel: "Hit a ceiling: open the iteration-ceiling gate",
     },
     {
-      icon: ICON.chip,
       label: "Slowest LLM · p95",
       value: slowest ? fmtLatency(slowest.p95) : "—",
       sub: slowest ? slowest.backend : "no LLM calls in 7 days",

@@ -18,8 +18,8 @@ table { width: 100%; border-collapse: collapse; }
    header. */
 th {
   text-align: left; white-space: nowrap;
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .1em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
   padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border);
   background: var(--surface-2);
 }
@@ -178,8 +178,8 @@ td.primary a {
   table[data-stack] tbody td + td { margin-top: var(--sp-3); }
   table[data-stack] tbody td::before {
     content: attr(data-label); display: block; margin-bottom: 2px;
-    font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-    text-transform: uppercase; letter-spacing: .1em; color: var(--text-dim);
+    font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+    color: var(--text-dim);
   }
   /* A timestamp is nowrap so it cannot be split across a column boundary; on its own line
      there is no boundary to split at, and nowrap only lets it overflow the card. */
@@ -221,8 +221,7 @@ td.primary a {
    so it stays out of the accessible name and out of the markup. */
 .badge {
   display: inline-flex; align-items: center; gap: .45em; white-space: nowrap;
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .08em;
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
   padding: .3em .6em; border-radius: var(--r-pill);
   background: var(--surface-2); color: var(--text-dim);
   border: 1px solid transparent;
@@ -239,18 +238,17 @@ td.primary a {
   background: var(--tint); color: var(--ink);
   border-color: color-mix(in srgb, var(--spine) 26%, transparent);
 }
-/* --- 2: the state column, which used to read backwards ---
-   A firing incident wore the neutral badge — --text-dim on --surface-2 — while the resolved
-   one wore green. So in a column whose whole job is "which of these is still live", the live
-   rows were the quietest thing in it and the finished ones were the loudest.
-   The fix spends no new colour, because colour is severity's and the row already states its
-   severity one cell to the left. It spends WEIGHT instead: firing gets full --text, a visible
-   edge and a mark-coloured dot; resolved keeps its green but stops being the emphasis. */
-.badge[data-live] {
-  background: var(--surface-raised); color: var(--text);
-  border-color: var(--border-strong);
-}
-.badge[data-live]::before { background: var(--text-dim); }
+/* --- 2: the state column, a dot and a word ---
+   A firing incident used to wear the neutral badge while the resolved one wore a green pill, so
+   in a column whose whole job is "which of these is still live" the finished rows were the
+   loudest thing in it. No pill now and no colour, because colour is severity's and the row
+   already states its severity one cell to the left: firing is --text at 600 with a --text dot,
+   resolved steps back to --text-dim with a faint one (unslop pass 2026-12-01). */
+.badge[data-live], .badge[data-done] { background: none; border-color: transparent; padding-inline: 0; }
+.badge[data-live] { color: var(--text); font-weight: 600; }
+.badge[data-live]::before { background: var(--text); }
+.badge[data-done] { color: var(--text-dim); font-weight: 400; }
+.badge[data-done]::before { background: var(--border-strong); }
 
 /* ---------- filters ---------- */
 /* Six fields sized to what they hold, not to each other. auto-fit used to divide the row into
@@ -274,8 +272,8 @@ form.filters {
 }
 form.filters label {
   display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0;
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .1em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 /* One height for all three control types, and it is load-bearing rather than cosmetic. A date
    input carries a picker button, a select carries a chevron, and a text input carries neither,
@@ -316,8 +314,8 @@ form.filters button, .signin-form button {
 .signin-lede { color: var(--text-dim); font-size: var(--fs-sm); margin: 0 0 var(--sp-6); }
 .signin-form { display: flex; flex-direction: column; gap: var(--sp-2); }
 .signin-form label {
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .1em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 .signin-form input {
   font: inherit; color: var(--text);

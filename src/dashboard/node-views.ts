@@ -298,10 +298,10 @@ export function hostsPage(m: NodesModel, v: FleetView, now: Date = new Date(), o
     (v.attention ? `<input type="hidden" name="attention" value="1">` : "") +
     `<label><span class="sr-only">Search hosts</span><input type="search" name="q" value="${esc(v.q)}" placeholder="Search hosts"></label></form></div>`;
   const shelf = statList([
-    { label: "Hosts", value: fmtInt(s.hosts), sub: `${fmtInt(s.clusters)} cluster${s.clusters === 1 ? "" : "s"} · ${fmtInt(s.standalone)} standalone`, icon: ICON.server },
-    { label: "Need a look", value: fmtInt(s.needLook.length), sub: s.needLook.slice(0, 3).join(" · ") || "nothing flagged", icon: ICON.incidents, ...(s.needLook.length ? { tone: "warning" } : {}) },
-    { label: "Clusters unreachable", value: fmtInt(s.unreachable.length), sub: s.unreachable.join(" · ") || "all answered", icon: ICON.layers, ...(s.unreachable.length ? { tone: "critical" } : {}) },
-    { label: "Agents reporting", value: `${fmtInt(s.reporting)} / ${fmtInt(s.hosts)}`, sub: "snapshot under 3 minutes old", icon: ICON.plug, ...(s.reporting < s.hosts ? { tone: "warning" } : {}) },
+    { label: "Hosts", value: fmtInt(s.hosts), sub: `${fmtInt(s.clusters)} cluster${s.clusters === 1 ? "" : "s"} · ${fmtInt(s.standalone)} standalone` },
+    { label: "Need a look", value: fmtInt(s.needLook.length), sub: s.needLook.slice(0, 3).join(" · ") || "nothing flagged", ...(s.needLook.length ? { tone: "warning" } : {}) },
+    { label: "Clusters unreachable", value: fmtInt(s.unreachable.length), sub: s.unreachable.join(" · ") || "all answered", ...(s.unreachable.length ? { tone: "critical" } : {}) },
+    { label: "Agents reporting", value: `${fmtInt(s.reporting)} / ${fmtInt(s.hosts)}`, sub: "snapshot under 3 minutes old", ...(s.reporting < s.hosts ? { tone: "warning" } : {}) },
   ]);
   const showGroup = (key: string) => v.group === null || v.group === key;
   const standaloneCards = m.standalone.filter(keep(v));

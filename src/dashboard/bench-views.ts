@@ -283,27 +283,23 @@ function benchShelf(runs: BenchRun[], now: Date = new Date()): string {
   const pct = (n: number) => n * 100;
   return statList([
     {
-      icon: ICON.check,
       label: `pass^${last.attempts}`,
       value: fmtPct(last.passHatK, 1),
       sub: `latest run · ${fmtInt(last.cases)} cases × ${fmtInt(last.attempts)}, every attempt passing`,
-      delta: prev ? delta(pct(last.passHatK), pct(prev.passHatK), { better: "higher", unit: "pp" }) : "",
+      delta: prev ? delta(pct(last.passHatK), pct(prev.passHatK), { better: "higher", unit: "pp", vs: "last run" }) : "",
     },
     {
-      icon: ICON.bench,
       label: "pass@1",
       value: fmtPct(last.pass1, 1),
       sub: "latest run · first attempt passing",
-      delta: prev ? delta(pct(last.pass1), pct(prev.pass1), { better: "higher", unit: "pp" }) : "",
+      delta: prev ? delta(pct(last.pass1), pct(prev.pass1), { better: "higher", unit: "pp", vs: "last run" }) : "",
     },
     {
-      icon: ICON.incidents,
       label: "Cases always passing",
       value: `${fmtInt(clean)}/${fmtInt(cases.length)}`,
       sub: "every attempt across every run",
     },
     {
-      icon: ICON.overview,
       label: "Suite runs",
       value: fmtInt(suite.length),
       sub: `last ${fmtAgo(last.at)}${stale ? " · stale, re-run it" : ""} · ${fmtInt(spotChecks(runs).length)} spot checks besides`,

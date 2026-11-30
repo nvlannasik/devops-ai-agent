@@ -192,10 +192,9 @@ export function clusterPage(
     const firstShort = user.find((n) => n.workloads.some(isShort));
     const names = (ws: typeof workloads) => ws.slice(0, 2).map((w) => w.name).join(", ") + (ws.length > 2 ? ` +${ws.length - 2}` : "");
     const shelf = statList([
-      { icon: ICON.layers, label: "Namespaces", value: fmtInt(user.length), sub: system.length ? `+${fmtInt(system.length)} system` : "application namespaces" },
-      { icon: ICON.overview, label: "Workloads", value: fmtInt(workloads.length), sub: "in the application namespaces" },
+      { label: "Namespaces", value: fmtInt(user.length), sub: system.length ? `+${fmtInt(system.length)} system` : "application namespaces" },
+      { label: "Workloads", value: fmtInt(workloads.length), sub: "in the application namespaces" },
       {
-        icon: ICON.incidents,
         label: "Not ready",
         value: fmtInt(short.length),
         sub: short.length ? names(short) : "every workload at its desired count",
@@ -203,7 +202,7 @@ export function clusterPage(
         // The tile names the problem, so it opens the namespace holding it.
         ...(firstShort ? { href: nsPath(firstShort.name), hrefLabel: `Not ready: open namespace ${firstShort.name}` } : {}),
       },
-      { icon: ICON.changes, label: "Outside GitOps", value: fmtInt(outside.length), sub: outside.length ? names(outside) : "everything is declared in Git" },
+      { label: "Outside GitOps", value: fmtInt(outside.length), sub: outside.length ? names(outside) : "everything is declared in Git" },
     ]);
     // The namespace the URL names; else the first application namespace with something to act on —
     // a workload short of its count before one merely outside GitOps, since only the first is

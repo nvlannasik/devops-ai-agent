@@ -121,9 +121,9 @@ test("a thread reads as a transcript: agent, user and tool turns named in words,
     } as never,
     null
   );
-  assert.match(html, /<li class="turn" data-role="user"><div class="turn-head"><span class="turn-who">user<\/span><span class="meta">#1<\/span><span class="badge"[^>]*>pinned/);
-  assert.match(html, /<li class="turn" data-role="agent"><div class="turn-head"><span class="turn-who">agent · 1 call<\/span>/);
-  assert.match(html, /<span class="turn-who">tools · 1 result<\/span>/);
+  assert.match(html, /<li class="turn" data-role="user"><div class="turn-head"><span class="turn-who">User<\/span><span class="meta">#1<\/span><span class="badge"[^>]*>pinned/);
+  assert.match(html, /<li class="turn" data-role="agent"><div class="turn-head"><span class="turn-who">Agent · 1 call<\/span>/);
+  assert.match(html, /<span class="turn-who">Tools · 1 result<\/span>/);
   assert.doesNotMatch(html, /line two/);
 });
 

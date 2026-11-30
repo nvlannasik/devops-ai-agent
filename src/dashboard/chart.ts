@@ -62,6 +62,9 @@ export function lineChart(points: Point[], opts: { label?: string } = {}): strin
   // max || 1 keeps an all-zero series (and therefore a fresh install) from dividing by zero
   const max = Math.max(...values) || 1;
   const last = points.length - 1;
+  // The highest point is labelled, with the one in progress; the rest keep their value for a
+  // screen reader and a hover only. An all-zero series has no peak worth naming.
+  const peakAt = Math.max(...values) > 0 ? values.indexOf(Math.max(...values)) : -1;
 
   // ONE number per point, rounded once, and both renderers read it: --h drives the HTML dot and
   // its value label, 100 - h is the SVG's y. Rounding separately for each is how a dot ends up
@@ -77,8 +80,9 @@ export function lineChart(points: Point[], opts: { label?: string } = {}): strin
       // The final point is the period in progress. Marking it is information, not decoration:
       // unmarked, a partial week reads as a collapse in incident volume.
       const current = i === last ? ` data-current` : "";
+      const peak = i === peakAt ? ` data-peak` : "";
       return (
-        `<div class="chart-col" style="--h:${h[i]}%" title="${esc(p.label)}: ${esc(p.value)}"${current}>` +
+        `<div class="chart-col" style="--h:${h[i]}%" title="${esc(p.label)}: ${esc(p.value)}"${current}${peak}>` +
         `<span class="chart-value">${esc(p.value)}</span>` +
         `<i class="chart-dot"></i>` +
         `</div>`

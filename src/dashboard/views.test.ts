@@ -922,16 +922,12 @@ test("every glyph on every page is decorative and inherits its colour", () => {
   }
 });
 
-// A stat's icon is markup and its label is text, and they are concatenated into the same <dt>.
-// Escaping the icon would print the SVG source; not escaping the label would make every stat
-// an injection site the day one is built from a row instead of a literal.
-test("a stat renders its glyph as markup and its label as text", () => {
+// A stat is a label, a figure and a sub-line. The label opens the <dt> as escaped text; the glyph
+// chip that used to sit before it went in the unslop pass of 2026-12-01.
+test("a stat opens with its label as text, and no glyph", () => {
   const html = overviewPage({ ...emptyOverview, tokens }, []);
-  assert.match(
-    html,
-    /<dt><span class="kpi-icon" aria-hidden="true"><svg class="ico"[\s\S]*?<\/svg><\/span><span class="lbl">Mean time to resolve<\/span>/
-  );
-  assert.doesNotMatch(html, /&lt;svg/, "the glyph is markup, not escaped source");
+  assert.match(html, /<dt><span class="lbl">Mean time to resolve<\/span>/);
+  assert.doesNotMatch(html, /<dt><span class="kpi-icon"/);
 });
 
 test("the rail marks where you are, and marks it once", () => {
@@ -1686,14 +1682,14 @@ test("a delta reports the direction it moved and whether that is good news", () 
     []
   );
   // 15 open against 10: up by 5, and up is bad news for open incidents
-  assert.match(worse, /<span class="delta" data-dir="up" data-tone="critical">5<\/span>/);
+  assert.match(worse, /<span class="delta" data-dir="up" data-tone="critical">5<span class="vs">vs prev 30d<\/span><\/span>/);
 
   const better = overviewPage(
     { ...emptyOverview, totalIncidents: 20, resolvedIncidents: 18,
       prev: { totalIncidents: 20, openIncidents: 10, mttrMs: null, feedbackTotal: 0 } },
     []
   );
-  assert.match(better, /<span class="delta" data-dir="down" data-tone="ok">8<\/span>/);
+  assert.match(better, /<span class="delta" data-dir="down" data-tone="ok">8<span class="vs">vs prev 30d<\/span><\/span>/);
 });
 
 // Down is GOOD for a time to resolve and BAD for a resolution rate, so direction and judgement
@@ -1705,7 +1701,7 @@ test("a shorter time to resolve is good news even though the arrow points down",
       prev: { totalIncidents: 3, openIncidents: 0, mttrMs: 30 * 60_000, feedbackTotal: 0 } },
     []
   );
-  assert.match(html, /<span class="delta" data-dir="down" data-tone="ok">20m<\/span>/);
+  assert.match(html, /<span class="delta" data-dir="down" data-tone="ok">20m<span class="vs">vs prev 30d<\/span><\/span>/);
 });
 
 // Every figure is up by infinity against a window that held nothing. That is a rendering
@@ -1723,7 +1719,7 @@ test("an unchanged figure gets an arrow and no tone", () => {
       prev: { totalIncidents: 10, openIncidents: 4, mttrMs: null, feedbackTotal: 0 } },
     []
   );
-  assert.match(html, /<span class="delta" data-dir="flat">0<\/span>/);
+  assert.match(html, /<span class="delta" data-dir="flat">0<span class="vs">vs prev 30d<\/span><\/span>/);
 });
 
 // ---------- duration ----------
@@ -1839,7 +1835,8 @@ test("the hover lift is scoped to linked tiles in the stylesheet too", () => {
 // ---------- state emphasis ----------
 
 // The column exists to say which incidents are still live. Firing wore the neutral badge and
-// resolved wore green, so the live rows were the quietest thing in it.
+// resolved wore a green pill, so the live rows were the quietest thing in it. Now both are a dot
+// and a word, and only weight and contrast tell them apart (unslop pass 2026-12-01).
 test("the state column emphasises firing, not resolved", () => {
   const html = listPage(page([{ ...row, resolved_at: null }]), parseFilters(new URLSearchParams("")));
   assert.match(html, /<span class="badge" data-live>firing<\/span>/);
@@ -1848,7 +1845,9 @@ test("the state column emphasises firing, not resolved", () => {
   assert.doesNotMatch(STYLES, /\.badge\[data-live\] \{[^}]*var\(--critical\)/);
 
   const resolved = listPage(page([{ ...row, resolved_at: new Date() }]), parseFilters(new URLSearchParams("")));
-  assert.match(resolved, /<span class="badge" data-tone="ok">resolved<\/span>/);
+  assert.match(resolved, /<span class="badge" data-done>resolved<\/span>/);
+  assert.match(STYLES, /\.badge\[data-done\] \{[^}]*color: var\(--text-dim\)/, "resolved steps back");
+  assert.doesNotMatch(resolved, /data-tone="ok">resolved/, "and is no longer a green pill");
 });
 
 // ---------- tone vocabulary ----------
@@ -2582,7 +2581,7 @@ test("the verdict filter shows as a chip that removes only itself", () => {
   const f = parseFilters(new URLSearchParams("verdict=worse&severity=critical&page=3"));
   const html = listPage(page([row]), f);
   assert.match(html, /<ul class="chips">/);
-  assert.match(html, /<span class="chip-key">verdict<\/span>worse/);
+  assert.match(html, /<span class="chip-key">Verdict<\/span>worse/);
   // the × drops the verdict and keeps the rest — and returns to page 1, because page 3 of the
   // old result set is not a place in the larger new one
   const remove = html.match(/aria-label="Remove the worse verdict filter"/) ? html : "";
@@ -3554,7 +3553,7 @@ test("topology list: stores show what they hold; the agent's own tile looks like
   const html = topologyPage(t, NONCE, ASSETS);
   assert.match(html, /What it remembers[\s\S]*?<article class="card topo-dep" id="out-0">/);
   assert.match(html, /<li title="the incident log"><code translate="no">incidents<\/code><\/li>/);
-  assert.match(html, /<a class="topo-tile has-write" href="\/topology\?family=agent#tools" data-dialog="cap-0" aria-haspopup="dialog"><code translate="no">agent&#39;s own<\/code><em class="topo-tile-origin">agent<\/em><strong>2<\/strong><span>1 read · 1 write/);
+  assert.match(html, /<a class="topo-tile has-write" href="\/topology\?family=agent#tools" data-dialog="cap-0" aria-haspopup="dialog"><code translate="no">agent&#39;s own<\/code><em class="topo-tile-origin">Agent<\/em><strong>2<\/strong><span>1 read · 1 write/);
   assert.doesNotMatch(html, /is-agent/, "no separate look for it any more");
   const allWrite = topologyPage({ ...baseTopology, capabilities: [{ name: "flux", tools: [{ name: "flux_reconcile", write: true }] }] }, NONCE, ASSETS);
   assert.match(allWrite, /<code translate="no">flux<\/code><strong>1<\/strong><span>1 write<\/span>/, "no \"0 read\"");

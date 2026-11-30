@@ -57,8 +57,8 @@ export const CONTENT_CSS = `
    columns never align — which is the whole point of the grid. */
 .rca-fields > div { display: contents; }
 .rca-fields dt {
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .12em; color: var(--text-dim); white-space: nowrap;
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim); white-space: nowrap;
   /* The label is small caps against a value at --fs-base, so its box is shorter: without this
      it hangs above the first line of a value that wraps to three. */
   line-height: 1.6;
@@ -205,12 +205,11 @@ export const CONTENT_CSS = `
    paragraph is the mistake the RCA page already made and wrote down. */
 .md h3 { font-size: var(--fs-lg); font-weight: 650; }
 .md h4 { font-size: var(--fs-md); font-weight: 650; letter-spacing: -.005em; }
-/* The third level stops competing on size and takes case instead — a prompt's ### is a label
-   inside a section, not another section. Smaller than the body on purpose, and NOT the mistake
-   above: this is the same treatment the page's own h2 takes (11px mono, uppercase, tracked), so
-   it reads as a label because of its case and tracking rather than in spite of its size. */
+/* The third level stops competing on size — a prompt's ### is a label inside a section, not
+   another section. Smaller than the body on purpose, and NOT the mistake above: it is the
+   treatment the page's own h2 takes, a muted caption, so it reads as a label by its colour. */
 .md h5 {
-  font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: .08em;
+  font-size: var(--fs-sm);
   color: var(--text-dim);
 }
 /* First child never pushes the block away from the heading above the whole document. */
@@ -261,7 +260,7 @@ export const CONTENT_CSS = `
 }
 .turn[data-role="agent"] { margin-left: clamp(0rem, 6%, 3rem); background: color-mix(in srgb, var(--brand-tint) 55%, var(--surface-raised)); }
 .turn-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
-.turn-who { font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--text-dim); }
+.turn-who { font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500; color: var(--text-dim); }
 .turn[data-role="agent"] .turn-who { color: var(--accent); }
 .turn[data-role="tool"] { margin-left: clamp(0rem, 6%, 3rem); background: var(--surface-2); box-shadow: none; }
 .turn-body { font-size: var(--fs-sm); min-width: 0; }
@@ -284,8 +283,8 @@ export const CONTENT_CSS = `
   font-size: var(--fs-sm); color: var(--text);
 }
 .chip-key {
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .1em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 /* The remove control is a LINK, not a button: it goes to a URL with one parameter dropped,
    which is a navigation and needs no script. 1.5rem square so a finger has something to hit
@@ -318,9 +317,8 @@ export const CONTENT_CSS = `
   background: var(--surface-2); color: var(--text-dim);
   margin-bottom: var(--sp-2);
 }
-/* Dimmer than a KPI chip's glyph and on the neutral surface rather than the brand tint: this
-   one marks an absence, and a brand-tinted chip would give it the same weight the page gives a
-   figure someone is meant to read. */
+/* On the neutral surface rather than the brand tint: this one marks an absence, and a tinted
+   chip would give it the same weight the page gives a figure someone is meant to read. */
 .empty .kpi-icon .ico { width: 18px; height: 18px; }
 .empty strong {
   display: block; color: var(--text); font-size: var(--fs-md);
@@ -475,8 +473,8 @@ dl.kv dd { margin: 0; overflow-wrap: anywhere; }
 .ns-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .ns-group {
   margin: 0; padding: var(--sp-2) var(--sp-3) var(--sp-1);
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .12em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 .ns-list ul + .ns-group { margin-top: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
 .ns-list a {
@@ -505,8 +503,8 @@ h2.ns-title {
 h2.ns-title::after { content: none; }
 .ns-facts { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-8); }
 .ns-facts dt {
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .12em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 .ns-facts dd {
   margin: 2px 0 0; font-family: var(--font-display); font-size: var(--fs-lg); font-weight: 600;
@@ -543,8 +541,8 @@ h2.ns-title::after { content: none; }
 .lifecycle li[data-state="warn"]::before { background: var(--mark-warning); border-color: var(--mark-warning); }
 .lifecycle li[data-state="none"]::before { border-style: dashed; }
 .lc-label {
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .12em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 .lc-value { font-weight: 600; overflow-wrap: anywhere; }
 .lifecycle li[data-state="warn"] .lc-value { color: var(--warning); }
@@ -567,8 +565,8 @@ h2.ns-title::after { content: none; }
 @container page (min-width: 58rem) { .toc { display: block; } }
 .toc-title {
   margin: 0; padding: var(--sp-1) var(--sp-2) var(--sp-2);
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .12em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 .toc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .toc a {

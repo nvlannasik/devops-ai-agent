@@ -67,16 +67,15 @@ function topologyShelf(t: Topology): string {
   const writes = tools.filter((x) => x.write).length;
   const llm = t.provider === "router" ? t.backends.length : t.activeClient ? 1 : 0;
   return statList([
-    { icon: ICON.inbound, label: "Inbound", value: fmtInt(t.inbound.length), sub: "how alerts and people reach the agent" },
+    { label: "Inbound", value: fmtInt(t.inbound.length), sub: "how alerts and people reach the agent" },
     {
-      icon: ICON.outbound,
       label: "Not configured",
       value: fmtInt(off.length),
       sub: off.length ? off.slice(0, 2).map((n) => n.label).join(", ") + (off.length > 2 ? ` +${off.length - 2}` : "") : `all ${fmtInt(deps.length)} dependencies wired`,
       tone: off.length ? "warning" : undefined,
     },
-    { icon: ICON.plug, label: "MCP tools", value: fmtInt(tools.length), sub: `${fmtInt(t.capabilities.length)} families · ${fmtInt(writes)} can write` },
-    { icon: ICON.chip, label: "LLM backends", value: fmtInt(llm), sub: t.provider === "router" ? "routed light → heavy" : `provider ${t.provider}` },
+    { label: "MCP tools", value: fmtInt(tools.length), sub: `${fmtInt(t.capabilities.length)} families · ${fmtInt(writes)} can write` },
+    { label: "LLM backends", value: fmtInt(llm), sub: t.provider === "router" ? "routed light → heavy" : `provider ${t.provider}` },
   ]);
 }
 
@@ -310,16 +309,14 @@ export function contextPage(v: ContextView, openIncidents?: number): string {
       lede: "What this agent knows before it reads a single metric, and how much room it has to say it. Read from the running process — no database, no call leaves it.",
     })}
      ${statList([
-       { icon: ICON.layers, label: "Core prompt", value: `~${fmtInt(v.core.tokens)}`, sub: `tokens on every call · ${fmtInt(v.core.lines)} lines` },
+       { label: "Core prompt", value: `~${fmtInt(v.core.tokens)}`, sub: `tokens on every call · ${fmtInt(v.core.lines)} lines` },
        {
-         icon: ICON.context,
          label: "Skills",
          value: fmtInt(v.skills.length),
          sub: `${fmtInt(always.length)} always · ${fmtInt(matched.length)} matched on the alert`,
        },
-       { icon: ICON.plug, label: "Tool definitions", value: `~${fmtInt(v.backends[0]?.tools ?? 0)}`, sub: "tokens, sent with every call" },
+       { label: "Tool definitions", value: `~${fmtInt(v.backends[0]?.tools ?? 0)}`, sub: "tokens, sent with every call" },
        {
-         icon: ICON.chip,
          label: "Room left",
          value: `~${fmtInt(v.effective.available)}`,
          sub: `tokens on ${v.effective.backend}, the smallest window`,

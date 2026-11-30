@@ -80,6 +80,12 @@ export const CHARTS_CSS = `
   font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
   color: var(--text-dim);
 }
+/* Only the peak and the period in progress carry their number. Thirty-one numbers over one line
+   turned the chart into a table of digits and buried the spike a reader opens it for. The others
+   are clipped, not removed: they stay in the accessibility tree and in the column's title, and a
+   hover shows them (unslop pass 2026-12-01). */
+.chart-col:not([data-peak]):not([data-current]) .chart-value { clip-path: inset(50%); white-space: nowrap; }
+.chart-col[data-peak] .chart-value { color: var(--text); }
 .chart-axis {
   display: grid; grid-template-columns: repeat(var(--n, 12), minmax(0, 1fr));
   gap: clamp(2px, 1.4cqi, 10px);
@@ -213,8 +219,8 @@ li[data-lead] .share-swatch { background: var(--accent); }
   font-variant-numeric: tabular-nums;
 }
 .donut-total span {
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .12em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 /* The legend, and the half of the figure that survives greyscale. Each row is swatch, name,
    count — the count right-aligned into its own column so a reader can run down the numbers
@@ -417,10 +423,6 @@ details > summary > span { margin-left: .35em; }
     box-shadow: inset var(--spine-w) 0 0 var(--spine, transparent), var(--shadow-md);
   }
   .stat[data-linked]:hover .stat-link { color: var(--accent); }
-  /* The lead tile is already the accent: it lifts like its neighbours, without the spine it
-     never had and without turning its own label the colour of the ground under it. */
-  .stat[data-lead][data-linked][data-tone]:hover { box-shadow: var(--shadow-md); }
-  .stat[data-lead][data-linked]:hover .stat-link { color: inherit; }
   form.filters button:hover, .signin-form button:hover { filter: brightness(1.08); }
   form.signout button:hover { color: var(--text); background: var(--surface-2); }
   .pages a:hover { border-color: var(--accent); color: var(--accent); }
@@ -436,7 +438,7 @@ details > summary > span { margin-left: .35em; }
      that turns a different hue on hover reads as a different KIND of point. */
   .chart-col:hover .chart-dot { transform: scale(1.5); }
   .chart-col[data-current]:hover .chart-dot { transform: scale(1.35); }
-  .chart-col:hover .chart-value { color: var(--text); }
+  .chart-col:hover .chart-value { color: var(--text); clip-path: none; }
 }
 
 /* ---------- inline bars in table cells (harness) ---------- */
@@ -617,13 +619,13 @@ p.stack-legend { margin-bottom: var(--sp-3); }
 .topo-tile span { font-size: var(--fs-xs); color: var(--text-dim); }
 .topo-tile.has-write span { color: var(--warning); font-weight: 600; }
 /* The agent's own family looks like every other tile; where its tools come from is said in words. */
-.topo-tile-origin { font-style: normal; font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+.topo-tile-origin { font-style: normal; font-size: var(--fs-xs); font-weight: 500; color: var(--text-dim); }
 .topo-tile.is-empty { opacity: .55; }
 .topo-family { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .topo-family-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-3); }
 .topo-family-head h3 { margin: 0; font-size: var(--fs-md); display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .topo-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--sp-4) var(--sp-5); }
-.topo-group-title { margin: 0 0 var(--sp-1); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+.topo-group-title { margin: 0 0 var(--sp-1); font-size: var(--fs-xs); font-weight: 500; color: var(--text-dim); }
 /* The write tools, set apart in the warning tint: the most consequential fact on this page is
    which tools can change the cluster, and each names the guard that stands in its way. */
 .topo-writes {

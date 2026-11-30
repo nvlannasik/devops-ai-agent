@@ -263,7 +263,7 @@ function toolsSection(t: Topology, q: string, family: string): string {
           `>` +
           `<code translate="no">${esc(familyName(c))}</code>` +
           // Where the tools come from, in words: these two are the agent's own, not the server's.
-          (c.name === AGENT_FAMILY ? `<em class="topo-tile-origin">agent</em>` : "") +
+          (c.name === AGENT_FAMILY ? `<em class="topo-tile-origin">Agent</em>` : "") +
           `<strong>${fmtInt(q ? hits : c.tools.length)}</strong>` +
           `<span>${q ? `of ${fmtInt(c.tools.length)} match` : w === c.tools.length ? `${fmtInt(w)} write` : w ? `${fmtInt(c.tools.length - w)} read · ${fmtInt(w)} write` : "read only"}</span></a>`
         );

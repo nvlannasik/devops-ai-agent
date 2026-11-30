@@ -14,14 +14,15 @@ h1 {
   font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; line-height: 1.15;
   margin: 0 0 var(--sp-4); text-wrap: balance; overflow-wrap: anywhere;
 }
-/* Section headers are instrument-panel labels: a small mono caption with a hairline running
-   out to the edge of the content. Deliberately NOT numbered — these sections are a set of
+/* Section headers are quiet labels: a small caption in sentence case with a hairline running
+   out to the edge of the content, ranked by size and colour rather than by capitals and
+   tracking (unslop pass 2026-12-01). Deliberately NOT numbered — these sections are a set of
    facts about one incident, not a sequence, and numbering would assert an order that is not
    there. The only place this page counts is the incident id, which is a real identifier. */
 h2, .eyebrow {
   display: flex; align-items: center; gap: var(--sp-4);
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .14em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 500;
+  color: var(--text-dim);
   /* The floor was --sp-6, which is now exactly --stack — so a section boundary and an ordinary
      block boundary were the same distance and the heading was doing all the work of saying
      which was which. Raised a step so the three levels stay distinguishable at every width. */
@@ -32,11 +33,11 @@ h2::after, .eyebrow::after { content: ""; flex: 1 1 auto; height: 1px; backgroun
    caption belongs to the title under it, not to the block above. */
 .eyebrow { margin: 0 0 var(--sp-3); line-height: 1; text-wrap: wrap; }
 /* The line above a page's title says WHERE the page is, and it is the one caption on the page
-   that is not a section label — so it gives up the hairline every section label carries and
-   takes the accent instead: a rule running out from "Monitor" to the far edge separated the
-   word from the title it belongs to. Two selectors because there are two shapes of page head:
-   the plain column (.doc) and the row with controls beside the title (.page-title). */
-.doc > .eyebrow:first-child, .page-title > .eyebrow { color: var(--accent); }
+   that is not a section label — so it gives up the hairline every section label carries: a rule
+   running out from "Monitor" to the far edge separated the word from the title it belongs to.
+   It stays muted like the other labels; it wore the accent until the unslop pass of 2026-12-01,
+   one of nine places the accent was spent at once. Two selectors because there are two shapes
+   of page head: the plain column (.doc) and the row with controls beside the title (.page-title). */
 .doc > .eyebrow:first-child::after, .page-title > .eyebrow::after { content: none; }
 /* Sits AFTER the hairline: ::after is the last child at order 0, so order:1 pushes the link past
    it. A section that continues elsewhere says so at the end of its own rule, not in front of it. */
@@ -129,8 +130,8 @@ h2.card-title::after { content: none; }
 .chart-head .figure b { font-size: clamp(2rem, 1.5rem + 2cqi, 2.75rem); line-height: 1; }
 .chart-head .figure span { font-size: var(--fs-sm); }
 .chart-window {
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .12em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 
 /* Three panels: how the incidents split, what the investigating cost, and which alerts keep
@@ -261,17 +262,10 @@ h2.card-title::after { content: none; }
   box-shadow: inset var(--spine-w) 0 0 var(--spine, transparent), var(--shadow-sm);
 }
 .stat dt {
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .12em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 500;
+  color: var(--text-dim);
   line-height: 1.4;
 }
-/* The glyph in a tinted tile of its own rather than loose beside the caption. This is where
-   most of the "modern dashboard" reading actually comes from — a KPI card is recognisable by
-   the chip, the number and the delta, in that arrangement — and it costs nothing in meaning:
-   the chip is brand-tinted, never severity-tinted, so it labels the CATEGORY and leaves the
-   severity vocabulary to the spine, the badges and the share bar.
-   A toned tile is the exception: there the chip picks up the tone, because on that one card the
-   category and the alarm are the same fact. */
 /* The whole card is the target, not just the label. A stretched link: the anchor wraps only
    the label (so the accessible name is a phrase, not a card full of digits) and its ::after is
    an absolutely positioned box over the tile. That is what lets a <div class="stat"> inside a
@@ -293,19 +287,10 @@ h2.card-title::after { content: none; }
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .stat[data-linked]:has(.stat-link:focus-visible) .stat-link { outline: none; box-shadow: none; }
-.stat .kpi-icon {
-  display: grid; place-items: center; flex: 0 0 auto;
-  width: 1.875rem; height: 1.875rem; border-radius: var(--r-sm);
-  background: var(--brand-tint); color: var(--accent);
-}
-.stat[data-tone] .kpi-icon {
-  background: var(--tint, var(--brand-tint)); color: var(--spine, var(--accent));
-}
-.stat .kpi-icon .ico { width: 15px; height: 15px; }
-/* The caption line: chip, label, and the delta pushed to the far end. Centred rather than
-   flex-start now — the chip is a 30px block and a 11px caption beside it reads as hung off its
-   top edge otherwise. */
-.stat dt { display: flex; align-items: center; gap: var(--sp-3); }
+/* The caption line: the label, and the delta pushed to the far end, on one baseline. A tile
+   had a glyph in a tinted chip here until the unslop pass of 2026-12-01 — decoration on a card
+   whose job is a number. */
+.stat dt { display: flex; align-items: baseline; gap: var(--sp-3); }
 .stat dt .lbl { min-width: 0; }
 /* A figure, in the display face and at a display size: on a shelf of four the number is what
    the eye is meant to land on, and at the old 24px ceiling it was the same size as a heading
@@ -328,29 +313,12 @@ h2.card-title::after { content: none; }
   font-family: var(--font-ui); font-size: var(--fs-fact); font-weight: 640;
   letter-spacing: -.02em; line-height: 1.2;
 }
-/* The lead tile: the one figure on a page that the page is ABOUT, filled with the accent so a
-   shelf of four reads as one statement and three supporting ones instead of four of equal
-   rank. One per shelf at most (statList's lead flag), and only the overview sets it — on Open,
-   the count a reader came to see.
-   Everything inside reads --on-accent. The caption and the sub-line are that colour mixed 85%
-   toward itself over the fill, which measures 6.16:1 light and 5.72:1 dark; --text-dim on the
-   fill would be 1.3:1. The glyph chip is a veil of the same ink rather than the brand tint,
-   which on this ground is a pale box with nothing in it. */
-.stat[data-lead] {
-  background: var(--accent); border-color: transparent; color: var(--on-accent);
-}
-.stat[data-lead] dt, .stat[data-lead] dd span {
-  color: color-mix(in srgb, var(--on-accent) 85%, var(--accent));
-}
-.stat[data-lead]:not([data-tone]) .kpi-icon {
-  background: color-mix(in srgb, var(--on-accent) 18%, transparent); color: var(--on-accent);
-}
-/* A lead tile that also carries a tone — Open, when anything is — keeps the tone in its chip,
-   which is a self-contained tint with its own ink and reads the same on any ground, and gives
-   up the spine: a 3px red edge on an indigo fill is 1.3:1 against it, a mark nobody can see,
-   and the same fact is already stated by the chip and by the delta beside it. */
-.stat[data-lead][data-tone] { box-shadow: var(--shadow-sm); }
-.stat[data-lead][data-tone] .kpi-icon { background: var(--tint); color: var(--ink); }
+/* The lead tile: the one figure on a page that the page is ABOUT. Only its number takes the
+   accent; the card stays a card like its three neighbours, and a toned lead keeps its spine like
+   any toned tile. It used to be filled with the accent, which made it the loudest block on the
+   screen — louder than the chart the page is built around, and a slab of lavender in dark
+   mode (unslop pass 2026-12-01). One per shelf at most, and only the overview sets it, on Open. */
+.stat[data-lead] dd { color: var(--accent); }
 
 /* ---------- delta ---------- */
 /* What the same figure said over the previous window of equal length. A KPI without one states
@@ -362,14 +330,15 @@ h2.card-title::after { content: none; }
    shelf. Neutral (no tone) is the default: a delta with no established direction of "better"
    still deserves to be shown. */
 .delta {
-  display: inline-flex; align-items: center; gap: .2em; margin-left: auto; flex: 0 0 auto;
-  padding: .2em .5em; border-radius: var(--r-pill);
-  background: var(--surface-2); color: var(--text-dim);
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap;
-  text-transform: none;
+  display: inline-flex; align-items: baseline; gap: .25em; margin-left: auto; flex: 0 0 auto;
+  color: var(--text-dim);
+  font-size: var(--fs-xs); font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.delta[data-tone] { background: var(--tint); color: var(--ink); }
+.delta[data-tone] { color: var(--ink); }
+/* What it moved from, said beside it ("vs prev 30d"), quieter than the figure. It was a tinted
+   pill with no baseline until the unslop pass of 2026-12-01. */
+.delta .vs { font-weight: 400; color: var(--text-dim); }
 /* The arrow is content, not decoration — it is the half of the signal that survives greyscale
    and colour blindness — so it is generated here rather than written into the markup, where it
    would have to be escaped and kept in sync at four call sites. */

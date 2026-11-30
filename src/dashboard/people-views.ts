@@ -125,28 +125,24 @@ export function peoplePage(v: PeopleView, now: Date, openIncidents?: number): st
 
   const shelf = statList([
     {
-      icon: ICON.speech,
       label: "On-call",
       value: fmtInt(v.oncall.length),
       sub: v.oncall.length > 0 ? "paged on a low-confidence RCA" : "nobody is paged",
       tone: v.oncall.length > 0 ? undefined : "warning",
     },
     {
-      icon: ICON.check,
       label: "Approvers",
       value: approvers.length > 0 ? fmtInt(approvers.length) : "Anyone",
       sub: approvers.length === 0 ? "no approver list is set" : viaOncall ? "the on-call list" : "may approve a card",
       tone: approvers.length > 0 ? undefined : "warning",
     },
     {
-      icon: ICON.at,
       label: "Can mention",
       value: m === null ? "Anyone" : fmtInt(m.length),
       sub: m === null ? "in any channel the bot is in" : "allowed, on-call and approvers",
       tone: m === null ? "warning" : undefined,
     },
     {
-      icon: ICON.wrench,
       label: "Decisions · 30d",
       value: fmtInt(approved + rejected),
       sub: `${fmtInt(approved)} approved · ${fmtInt(rejected)} rejected`,

@@ -159,16 +159,16 @@ export const badge = (label: string, t: string = tone(label)): string =>
 
 export const dash = `<span class="meta">—</span>`;
 
-// Firing and resolved, and which of the two the column emphasises.
+// Firing and resolved, and which of the two the column emphasises: a dot and a word, no pill.
 //
-// It used to be the wrong one: `badge("firing", "")` is the neutral badge — --text-dim on
-// --surface-2 — while resolved wore green, so in a column whose entire job is "which of these
-// is still live" the live rows were the quietest thing in it. `data-live` spends weight rather
-// than colour to fix it (full --text, a visible edge), because colour on this page belongs to
-// severity and the row already states its severity one cell to the left.
+// It used to be the wrong one: firing wore the neutral badge while resolved wore a green pill,
+// so in a column whose entire job is "which of these is still live" the finished rows were the
+// loudest thing in it. Both spend weight and contrast rather than colour — firing is --text at
+// 600, resolved --text-dim — because colour on this page belongs to severity and the row
+// already states its severity one cell to the left.
 export const stateBadge = (resolvedAt: Date | null): string =>
   resolvedAt
-    ? badge("resolved", "ok")
+    ? `<span class="badge" data-done>resolved</span>`
     : `<span class="badge" data-live>firing</span>`;
 export const severityBadge = (s: string | null): string => (s ? badge(s) : dash);
 
@@ -231,21 +231,21 @@ export const panel = (title: string, body: string, trailing = "", id = ""): stri
 export const cardHead = (title: string, trailing = ""): string =>
   `<header class="card-head"><h2 class="card-title">${esc(title)}</h2>${trailing}</header>`;
 
-// The icon is markup, not text, so it is passed pre-built by the caller rather than escaped
-// here — every value that came from a row or from the LLM still goes through esc().
+// A tile is a label, a figure and a sub-line. It had a glyph in a tinted chip as well until the
+// unslop pass of 2026-12-01: the chip said nothing the label did not, and it was decoration on
+// a figure that should be read first.
 interface Stat {
   label: string;
   value: string;
   sub?: string;
-  icon?: string;
   // The same severity vocabulary the tables use, for the one figure on a shelf that can be bad
   // news. Only set it when the number IS the bad news — a tone on every tile is a tone on none.
   // Passed through toneAttr like every other tone on the page, so it meets the same allowlist.
   tone?: string;
   // Pre-built markup from delta() — the movement against the previous window of equal length.
-  // Markup rather than numbers for the same reason `icon` is: it is built by a helper in this
-  // file from values that have already been escaped, and a Stat that had to carry four more
-  // fields to describe a delta would be describing the delta component, not a statistic.
+  // Markup rather than numbers: it is built by a helper in this file from values that have
+  // already been escaped, and a Stat that had to carry four more fields to describe a delta
+  // would be describing the delta component, not a statistic.
   delta?: string;
   // Where this figure leads. A figure a reader can act on should be a way in — "17 open" and
   // the list of those seventeen are the same fact at two zoom levels — and before this every
@@ -257,9 +257,9 @@ interface Stat {
   // is two words ("Open") and the destination is a filtered list, so the anchor needs to say
   // more than the tile shows. Required whenever href is set.
   hrefLabel?: string;
-  // The one figure the page is ABOUT, filled with the accent so the shelf reads as one statement
-  // and three supporting ones. At most one per shelf — two leads is no lead — and only where a
-  // page really has a headline figure: today the overview's Open count and nothing else.
+  // The one figure the page is ABOUT; its number takes the accent so the shelf reads as one
+  // statement and three supporting ones. At most one per shelf — two leads is no lead — and only
+  // where a page really has a headline figure: today the overview's Open count and nothing else.
   lead?: boolean;
 }
 // Four to a shelf, always. The grid is a fixed 4 → 2 → 1 ladder, so a fifth figure does not wrap
@@ -278,10 +278,6 @@ export const statList = (items: Stat[], variant: "" | "facts" | "pair" = ""): st
     .map(
       (s) => `<div class="stat"${toneAttr(s.tone)}${s.href ? " data-linked" : ""}${s.lead ? " data-lead" : ""}>` +
         `<dt>` +
-        // The glyph gets a chip of its own. Wrapped rather than styled directly, because the
-        // chip is a box with padding and a background and .ico is sized by every other caller
-        // on the page — the rail, the section headings — which would all inherit the padding.
-        (s.icon ? `<span class="kpi-icon" aria-hidden="true">${s.icon}</span>` : "") +
         // The anchor wraps the LABEL and stretches over the card with a ::after (see styles.ts).
         // It cannot wrap the tile from outside: <a> is not a permitted child of <dl>.
         (s.href
@@ -408,11 +404,14 @@ export const jsonBlock = (id: string, nonce: string, value: unknown): string =>
  * Returns "" when there is nothing to compare against. A previous window of zero is not a
  * baseline — every figure is then up by infinity, which is a rendering artefact rather than a
  * finding — and neither is a null (see Previous in queries.ts).
+ *
+ * `vs` names the baseline beside the figure ("prev 30d", "last run"): a movement that does not
+ * say what it moved from leaves the reader to guess.
  */
 export function delta(
   current: number | null,
   previous: number | null,
-  opts: { better: "lower" | "higher"; unit?: "pp" | "count" | "duration" }
+  opts: { better: "lower" | "higher"; unit?: "pp" | "count" | "duration"; vs?: string }
 ): string {
   if (current === null || previous === null || previous === 0) return "";
   const diff = current - previous;
@@ -430,5 +429,6 @@ export function delta(
         // more" of a percentage is a different quantity from "12 points more".
         ? `${fmtInt(Math.round(size))}pp`
         : fmtInt(size);
-  return `<span class="delta" data-dir="${dir}"${toneAttr(tone)}>${esc(text)}</span>`;
+  const vs = opts.vs ? `<span class="vs">vs ${esc(opts.vs)}</span>` : "";
+  return `<span class="delta" data-dir="${dir}"${toneAttr(tone)}>${esc(text)}${vs}</span>`;
 }

@@ -52,7 +52,7 @@ export function listPage(
   // why. A chip states it and removes it — the × drops the verdict and keeps everything else,
   // which is what makes it a chip rather than a second Clear.
   const chips = f.verdict
-    ? `<ul class="chips"><li><span class="chip-key">verdict</span>${esc(f.verdict)}` +
+    ? `<ul class="chips"><li><span class="chip-key">Verdict</span>${esc(f.verdict)}` +
       `<a href="${esc(qsWithout("verdict"))}" aria-label="Remove the ${esc(f.verdict)} verdict filter">×</a>` +
       `</li></ul>`
     : "";

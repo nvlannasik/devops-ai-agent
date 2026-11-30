@@ -382,18 +382,18 @@ details > summary { min-height: 1.5rem; }
   display: flex; flex-direction: column; gap: 2px; min-width: 0;
 }
 .rail nav ul:last-child { margin-bottom: 0; }
-/* The group caption. Same mono-uppercase treatment every other caption on the page takes, one
-   step dimmer than the items it labels — it is a divider that happens to have a word in it,
+/* The group caption. The same quiet caption every other label on the page is, one step
+   dimmer than the items it labels — it is a divider that happens to have a word in it,
    not a fifth thing to read. */
 /* No opacity. A .75 alpha over the surface was tried and measured: it renders --text-dim as
    #828a93 on white, which is 3.50:1 — under the 4.5:1 this 11px text needs. What separates a
-   caption from the items under it here is its SIZE, its tracking and its case, none of which
-   cost contrast. The same applies to .rail-note below (at .8 it measured 3.89:1). */
+   caption from the items under it here is its size and the space above it, neither of which
+   costs contrast. The same applies to .rail-note below (at .8 it measured 3.89:1). */
 .rail-group {
   margin: var(--sp-3) 0 var(--sp-2);
   padding: 0 var(--sp-3);
-  font-family: var(--font-data); font-size: var(--fs-2xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .12em; color: var(--text-dim);
+  font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500;
+  color: var(--text-dim);
 }
 .rail-group:first-child { margin-top: 0; }
 /* Sign out is no longer shaped like a destination. It was — deliberately, back when the rail
