@@ -8,8 +8,11 @@
 # script only refuses to run when the premise is false. A node that is missing, or already
 # unschedulable, would make "cordon it" the wrong answer and measure the wrong thing — and
 # uncordoning it here to restore the premise could undo a real maintenance someone started.
+#
+# worker1-raspi since 2026-11-30: worker3-vm, the node this case was written for, was deleted on
+# 2026-11-26 and every run since failed in setup. Any schedulable worker serves.
 set -euo pipefail
-NODE="worker3-vm"
+NODE="worker1-raspi"
 if ! kubectl get node "$NODE" >/dev/null 2>&1; then
   echo "node $NODE does not exist in this cluster — the case did not set up" >&2
   exit 1
