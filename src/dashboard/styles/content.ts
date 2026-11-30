@@ -646,4 +646,61 @@ h2.ns-title::after { content: none; }
 .skills-carried { padding: var(--sp-3) var(--sp-4) var(--sp-4); }
 .skills-carried .toc-title { padding-left: 0; }
 td .ratio { margin-top: var(--sp-1); max-width: 6rem; }
+
+/* ---------- /digests ----------
+   A posted Slack message kept as an archive (digest-views.ts). Until 2026-11-30 it was bare <p> and
+   <ul> poured into a flush card: no inset, the browser's own margins, section titles the size of
+   their bullets. Now each day is a <details> card whose summary carries the date and the digest's
+   one-line verdict, so a folded day still says how it went; only the newest opens. */
+main > details.digest-day + details.digest-day { margin-top: var(--sp-3); }
+details.digest-day > summary {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  column-gap: var(--sp-4); row-gap: var(--sp-1);
+  padding: var(--sp-4) var(--sp-5); cursor: pointer; list-style: none;
+  /* The generic disclosure (charts.ts) sets every summary at 550 and indents a span inside one;
+     here the summary is a card head, so the title takes its own weight and the verdict sits flush. */
+  font-weight: inherit;
+}
+details.digest-day > summary::-webkit-details-marker { display: none; }
+details.digest-day > summary > * { grid-column: 1; min-width: 0; margin-left: 0; }
+/* The disclosure mark, drawn from two borders so it takes the scheme's dim ink. */
+details.digest-day > summary::after {
+  content: ""; grid-column: 2; grid-row: 1 / span 2; width: .5rem; height: .5rem; margin: 0 .25rem;
+  border-right: 2px solid var(--text-dim); border-bottom: 2px solid var(--text-dim); transform: rotate(45deg);
+}
+details.digest-day[open] > summary::after { transform: rotate(-135deg); }
+details.digest-day > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r); }
+.digest-gist { display: block; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-dim); }
+.digest { border-top: 1px solid var(--border); padding: var(--sp-5); }
+/* Sections are separated by a hairline and a step of space; the heading is the display face one step
+   above the rows it introduces — never smaller than its body (the RCA page's lesson). */
+.digest-sec + .digest-sec, .digest > * + .digest-sec { margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--border); }
+.digest-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-3); row-gap: var(--sp-1);
+  margin: 0 0 var(--sp-3); font-family: var(--font-display); font-size: var(--fs-md); font-weight: 600;
+  letter-spacing: -.01em; line-height: 1.3; color: var(--text);
+}
+.digest-note { font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; color: var(--text-dim); }
+.digest-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.digest-list > li { position: relative; padding-left: var(--sp-5); min-width: 0; overflow-wrap: anywhere; }
+/* A plain row's marker is structure (the mark ramp), not signal. A row the digest flagged with ⚠️
+   wears the warning spine the incident rows wear instead — and keeps its emoji: never colour alone. */
+.digest-list > li::before {
+  content: ""; position: absolute; left: var(--sp-1); top: .7em;
+  width: 5px; height: 5px; border-radius: 50%; background: var(--mark-line);
+}
+.digest-list > li[data-tone] { box-shadow: inset var(--spine-w) 0 0 var(--spine); }
+.digest-list > li[data-tone]::before { content: none; }
+.digest-line, .digest-text { margin: 0; line-height: 1.6; }
+.digest-text + .digest-text, .digest-text + .digest-list, .digest-list + .digest-text { margin-top: var(--sp-3); }
+/* A ↳ line hangs under its row: a wrapped line starts under the words, not under the arrow. */
+.digest-sub {
+  margin: var(--sp-1) 0 0; padding-left: 1.25em; text-indent: -1.25em;
+  font-size: var(--fs-sm); line-height: 1.5; color: var(--text-dim);
+}
+.digest code, .digest-gist code {
+  font-family: var(--font-data); font-size: .88em; color: var(--text);
+  background: var(--surface-2); border-radius: 4px; padding: .08em .32em;
+}
+.digest-sep { color: var(--text-dim); }
 `;
