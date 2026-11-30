@@ -230,3 +230,71 @@ test("prose that names kubectl is a sentence; prose that runs it is still read",
   const refused = stripMutatingCommands(rca("3. *Fix:* then run kubectl delete pod web-7f9c-abcde to clear it"));
   assert.equal(refused.dropped.length, 1);
 });
+
+// 2026-11-30, production: `journalctl -u etcd.service --since "60 min ago"` was dropped from a control-plane
+// RCA's Runbook — only kubectl/helm/flux were known. Reading the machine is what that RCA is about.
+test("host reads pass, sudo included", () => {
+  for (const cmd of [
+    'journalctl -u etcd.service --since "60 min ago" --no-pager | grep -iE "slow fdatasync|took too long"',
+    "sudo journalctl -u kubelet -n 50",
+    "systemctl status etcd",
+    "systemctl --no-pager status kubelet",
+    "df -h /var/lib/etcd",
+    "free -m",
+    "iostat -x 5 3",
+    "dmesg -T | tail -50",
+    "crictl ps -a",
+    "sudo etcdctl --endpoints=https://127.0.0.1:2379 --cacert=/etc/ssl/etcd/ssl/ca.pem endpoint status",
+    "etcdctl member list",
+    "ss -tlnp",
+    "tail -n 100 /var/log/syslog",
+  ]) {
+    assert.equal(readOnlyCommand(cmd), true, cmd);
+  }
+});
+
+test("host commands that change something are refused", () => {
+  for (const cmd of [
+    "systemctl restart etcd",
+    "sudo systemctl restart kubelet",
+    "journalctl --vacuum-time=1d",
+    "dmesg -C",
+    "crictl rm 3f2a",
+    "etcdctl defrag",
+    "etcdctl del /registry/pods/x",
+    "ss -K dst 10.0.0.1",
+    "sudo -u root journalctl -u etcd",
+    "ETCDCTL_API=3 etcdctl endpoint health",
+    "rm -rf /var/lib/etcd",
+    "kubectl get pods -o name | sort -o /etc/passwd",
+    "sort -o /tmp/x pods.txt",
+    "uniq pods.txt /tmp/x",
+    "constructor x",
+  ]) {
+    assert.equal(readOnlyCommand(cmd), false, cmd);
+  }
+});
+
+test("in a Runbook: a fenced host read stays, a host change goes — fenced, bare or backticked in prose", () => {
+  const body = [
+    "1. *Verify:* is etcd slow to sync?",
+    "```",
+    'journalctl -u etcd.service --since "60 min ago" --no-pager',
+    "sudo systemctl restart etcd",
+    "```",
+    "df -h /var/lib/etcd",
+    "sudo systemctl stop kubelet",
+    "2. *Fix:* on the host, `sudo systemctl restart kubelet` once the disk is replaced",
+    "3. *Confirm:* `systemctl status etcd` shows it active, and free memory is above 1Gi",
+  ].join("\n");
+  const { text, dropped } = stripMutatingCommands(rca(body));
+  assert.deepEqual(dropped, [
+    "sudo systemctl restart etcd",
+    "sudo systemctl stop kubelet",
+    "2. *Fix:* on the host, `sudo systemctl restart kubelet` once the disk is replaced",
+  ]);
+  const runbook = extractSection(text, "Runbook")!;
+  assert.match(runbook, /journalctl -u etcd\.service/);
+  assert.match(runbook, /df -h \/var\/lib\/etcd/);
+  assert.match(runbook, /`systemctl status etcd` shows it active/);
+});

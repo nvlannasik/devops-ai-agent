@@ -57,6 +57,47 @@ const TOOLS: Record<string, { flags: Set<string>; reads: (verb: string, sub?: st
 
 // What a read may be piped into. No sed/awk: both can execute.
 const FILTERS = new Set(["grep", "egrep", "head", "tail", "jq", "sort", "uniq", "wc", "less", "column"]);
+// A filter reads, except where it can name an output file: `sort -o FILE`, `uniq IN OUT`.
+const filterWrites = (p: string[]): boolean =>
+  (p[0] === "sort" && p.slice(1).some((t) => /^-[a-zA-Z]*o/.test(t) || t.startsWith("--output"))) ||
+  (p[0] === "uniq" && p.slice(1).filter((t) => !t.startsWith("-")).length > 1);
+
+const firstWord = (args: string[]): string | undefined => args.find((t) => !t.startsWith("-"));
+const always = (): boolean => true;
+
+/**
+ * Read-only commands on the HOST (2026-11-30). An RCA about etcd or a node's disk has to send the
+ * reader to the machine, and production dropped `journalctl -u etcd.service --since "60 min ago"` from
+ * a Runbook because only kubectl/helm/flux were known. Each is allowed as a read only: the flags and
+ * subcommands that change something are refused (journalctl --vacuum-*, systemctl restart, dmesg -C,
+ * crictl rm, etcdctl del/defrag, ss -K). A Map, not an object: a line starting with `constructor`
+ * must not find Object's.
+ */
+const HOST = new Map<string, (args: string[]) => boolean>([
+  ["journalctl", (a) => !a.some((t) => /^--(vacuum|rotate|flush|sync|relinquish-var|smart-relinquish-var|update-catalog|setup-keys)/.test(t))],
+  ["systemctl", (a) => ["status", "show", "cat", "is-active", "is-enabled", "is-failed", "list-units", "list-unit-files", "list-timers", "list-dependencies"].includes(firstWord(a) ?? "")],
+  ["dmesg", (a) => !a.some((t) => /^-[a-zA-Z]*[cCDEn]/.test(t) || /^--(clear|read-clear|console-off|console-on|console-level)/.test(t))],
+  ["crictl", (a) => ["ps", "pods", "images", "img", "logs", "inspect", "inspectp", "inspecti", "stats", "statsp", "info", "version"].includes(firstWord(a) ?? "")],
+  [
+    "etcdctl",
+    (a) => {
+      const [w0, w1] = a.filter((t) => !t.startsWith("-"));
+      return (w0 === "endpoint" && (w1 === "health" || w1 === "status")) || ((w0 === "member" || w0 === "alarm") && w1 === "list") || w0 === "version";
+    },
+  ],
+  ["ss", (a) => !a.some((t) => t === "--kill" || /^-[a-zA-Z]*K/.test(t))],
+  ["sort", (a) => !filterWrites(["sort", ...a])],
+  ["uniq", (a) => !filterWrites(["uniq", ...a])],
+  ...["df", "du", "free", "uptime", "vmstat", "iostat", "lsblk", "findmnt", "uname", "ps", "grep", "egrep", "head", "tail", "jq", "wc", "less", "column"].map(
+    (c) => [c, always] as [string, (args: string[]) => boolean]
+  ),
+]);
+
+/** Does this text start with a host command (after an optional `sudo`) — i.e. is it a command, not prose? */
+const startsWithHostCommand = (text: string): boolean => {
+  const words = text.trim().split(/\s+/);
+  return HOST.has(words[0] === "sudo" ? (words[1] ?? "") : (words[0] ?? ""));
+};
 const MARKER_ONLY = /^\s*```\w*\s*$/;
 // "2. Fix: …", "• …", "*Confirm:* …" — a Runbook step, i.e. prose, wherever the fences left it.
 const STEP = /^(?:\d+\.\s|[•-]\s|\*[^*\n]+:\*)/;
@@ -143,9 +184,14 @@ export function readOnlyCommand(line: string): boolean {
   const { segments, unsafe } = scan(cmd);
   if (unsafe) return false;
   const [head, ...pipes] = segments.map((s) => s.split(/\s+/));
-  if (!pipes.every((p) => FILTERS.has(p[0]))) return false;
+  if (!pipes.every((p) => FILTERS.has(p[0]) && !filterWrites(p))) return false;
 
-  const tool = TOOLS[head[0]];
+  // A bare `sudo` may lead — a host read often needs it. An option of sudo's own (`-u`) is then the
+  // command name and fails every lookup below.
+  if (head[0] === "sudo") head.shift();
+  const host = HOST.get(head[0]);
+  if (host) return host(head.slice(1));
+  const tool = Object.hasOwn(TOOLS, head[0]) ? TOOLS[head[0]] : undefined;
   if (!tool) return false;
   let i = 1;
   while (head[i]?.startsWith("-")) {
@@ -165,7 +211,9 @@ function commandsInProse(line: string): string[] {
     .map((m) => m[0].replace(/[\s|]+$/, ""))
     .filter(kubectlCommand);
   const spans = [...line.matchAll(/`((?:helm|flux)\s[^`]*)`/g)].map((m) => m[1]);
-  return [...kubectl, ...spans];
+  // A backticked host command is a command too: `sudo systemctl restart kubelet` pastes as one.
+  const hostSpans = [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.trim()).filter(startsWithHostCommand);
+  return [...kubectl, ...spans, ...hostSpans];
 }
 
 /** Where the Runbook's body sits in `text`, located the way the Slack card will read it. */
@@ -202,10 +250,12 @@ export function stripMutatingCommands(answer: string): { text: string; dropped: 
       let bad: boolean;
       const tool = /^(kubectl|helm|flux)\b/.exec(content)?.[1];
       if (tool && (tool !== "kubectl" || kubectlCommand(content))) bad = !readOnlyCommand(content);
-      // Fenced and not a command we know: refused, so `curl … | sh` cannot pass as prose. A step
-      // line is exempt — the same Runbook left a stray opener that put its Fix and Confirm steps
-      // "inside" a fence the model never meant to open.
-      else if (fenced && content !== "" && !content.startsWith("#") && !STEP.test(content)) bad = true;
+      // Fenced: a command, read only if it is one of the reads above (host reads included), so
+      // `curl … | sh` cannot pass as prose. A step line is exempt — the same Runbook left a stray
+      // opener that put its Fix and Confirm steps "inside" a fence the model never meant to open.
+      else if (fenced && content !== "" && !content.startsWith("#") && !STEP.test(content)) bad = !readOnlyCommand(content);
+      // Unfenced, a line that STARTS with a host command is that command (`sudo systemctl restart …`).
+      else if (startsWithHostCommand(content)) bad = !readOnlyCommand(content);
       else bad = commandsInProse(line).some((c) => !readOnlyCommand(c));
 
       if (!bad) return line;
