@@ -2460,6 +2460,17 @@ log showed, and what changed:
   cheaper "does the old cause still hold" check needs the bench first.
 - **A scale-down mid-investigation lost the work.** `ResumeQueue` keeps a cut alert job 30 min for the
   next pod (see CLAUDE.md). Not measured live yet — the agent was at 0 replicas when this shipped.
-- **`/harness` hit the statement timeout once.** Not changed: the likely cost is de-TOASTing each run's
-  `start` payload (it carries the whole first user message, playbooks included) to read `source`/`phase`,
-  but that needs EXPLAIN on the production database before anything is moved.
+- **`/harness` hit the statement timeout once — and would have every time.** EXPLAIN on production: the run
+  count took 1.7 s and the LLM latency join 1.4 s, de-TOASTing each run's `start` payload (~20 KB: the whole
+  first user message, playbooks included) to read `source`/`phase`/`run`, against the dashboard pool's 3 s
+  timeout and growing with the 30-day retention. migrations/027 adds STORED generated columns (`source`,
+  `phase`, `run`, `ms`) — STORED explicitly, PostgreSQL 18 makes them VIRTUAL by default. Tested first on
+  production in a rolled-back transaction (the owner asked for that over a local database): 20 s rewrite,
+  then 1.6 ms and 96 ms. Applied at the 18:48 WIB rollout in 18 s, 0 liveness restarts.
+- **Bench, same day (12 affected cases x3, run twice).** The first run died at attempt 8: an AWS credential
+  refresh (`credential_process` = `kubectl exec` into the agent pod) landed in an API VIP drop and the SDK
+  threw `CredentialsProviderError` out of the process. The bench helper now retries for 5 minutes. The second
+  run scored pass^3 50%, and three of its cases were the harness, not the agent: C11, C14 and A16 are pinned to
+  `worker3-vm` (deleted 2026-11-26), and C15 needs `BENCH_HOST_SNAPSHOTS=kubectl` (bench/README.md) or the
+  bench has no host snapshots at all. C11 now names worker1-raspi; C14 (its premise needs one pod to be the
+  biggest memory user on a small node) and A16 (it cordons its node — on two workers) wait for the owner.
