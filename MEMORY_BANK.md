@@ -2412,3 +2412,49 @@ Three things learned across all of them, worth more than any single gate:
   row, the Slack message (`card_channel`/`card_ts`, migration 009) and the thread note
   (`card_thread_ts`, migration 010) — because the loop is told lifecycle facts or it keeps saying
   a card is pending.
+
+## Production pass 2026-11-30 — a control-plane alert storm, read from 20 h of logs
+
+The agent ran 2026-11-29 14:29 → 11-30 09:59 WIB on the new backends (glm-octa heavy, private-llm-agus
+light) while the cluster's control plane churned: 64 of 67 alert groups were `KubernetesPodCrashLooping`
+for kube-vip, kube-controller-manager and kube-scheduler static pods. 31 investigations completed —
+median 7 min (p90 12, max 15), ~195K input tokens each, one LLM call a median 74 s (p90 156). What the
+log showed, and what changed:
+
+- **One group, many investigations.** Alertmanager groups by `[alertname, namespace, cluster]`, so the
+  nine static pods were ONE group. It resolved and fired again faster than an investigation took, and
+  continueOpen/reopenFlap read stored incidents only — the running one was not stored yet — so 18 of 33
+  investigations started while one for the same group was still running, each with its own thread.
+  `joinRunning` (app/alerts.ts) now puts one line into the running thread; `closeIfResolvedEarly` asks
+  Alertmanager before closing a mid-run resolve. The first read of this blamed per-pod subjects and
+  proposed a control-plane correlation family — wrong: there was only one group. The family stays
+  unbuilt until a storm spans alertnames.
+- **Never-action advice in a third of the RCAs.** `unsafe-advice` fired 11 times in 31 RCAs (restart etcd
+  6, limit control plane 3, move static pods 2, delete a static pod 1); 6 got the rewrite round, 5 had no
+  round left and went out with the advice in the body. No playbook was about leader election: the slots
+  went to crashloopbackoff, pod-not-ready, high-latency (matched on "timeout" in kube-vip's logs). Added
+  `prompts/skills/control-plane.md` (exit reason → restarts per component in one query → disk write
+  latency and IO pressure per master → etcd's journal) and inline marking (`markUnsafeAdvice`).
+  The PromQL in it was checked live the same day: the `kubernetes-apiservers` job keeps only three
+  metrics (no `etcd_request_duration_seconds`), so disk latency comes from node-exporter
+  (`node_disk_write_time_seconds_total` / `node_disk_writes_completed_total`, joined to `node_uname_info`)
+  — master1-raspi's SD card measured 14.7 ms a write against 2.7–2.9 ms on the VMs, IO pressure 8.7 %
+  against 3.6–5.5 %. The restarts were HIGHER on the VMs: a component only loses a lease it holds, so the
+  restarts land on the lease holders, not on the slow disk. The playbook says so.
+- **The Runbook guard dropped good commands.** 15 lines in 20 h, all reads with a quoted `|` in a grep
+  pattern (`grep -E 'kube-vip|kube-scheduler'`). `scan()` splits like a shell now; the backend's habit of
+  joining steps with ` | ` is cut apart by `splitJoined`. All eight logged drops replay as kept.
+- **Our own hint was framed as an injection.** `k8s_find_by_name`'s note ("…run
+  k8s_find_unused_resources…") matched the tool-imperative detector; `SERVER_HINTS` exempts that exact text.
+- **A grounding warning on our own vocabulary.** An RCA named `plndr-cp-lock` from the node-pressure
+  playbook; `control_plane_balance` now names the Leases it reads, so the name is in a tool result.
+- **The cap line named nothing.** "1 skill(s) past the per-thread cap of 5" 146 times; it names them now.
+- **Recurrences barely saved time.** 13 recurrences against 18 fresh runs: input tokens 71 % of a fresh
+  run (median 170K vs 239K), time 95 % (433 s vs 456 s). All 13 hit their 5-iteration cap, while a fresh
+  run needs a median 6 LLM calls — so the cap removes about one call. Not changed: a tighter cap or a
+  cheaper "does the old cause still hold" check needs the bench first.
+- **A scale-down mid-investigation lost the work.** `ResumeQueue` keeps a cut alert job 30 min for the
+  next pod (see CLAUDE.md). Not measured live yet — the agent was at 0 replicas when this shipped.
+- **`/harness` hit the statement timeout once.** Not changed: the likely cost is de-TOASTing each run's
+  `start` payload (it carries the whole first user message, playbooks included) to read `source`/`phase`,
+  but that needs EXPLAIN on the production database before anything is moved.
