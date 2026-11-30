@@ -170,9 +170,12 @@ OWN ephemeral-storage limit, not node pressure (no proposal). A16 cordons `worke
 attempt: the cordon carries the annotation `bench.devops-ai/cordoned-by`, cleanup uncordons only a
 node with that mark, and setup refuses a node someone else cordoned. A run killed mid-A16 leaves
 the node cordoned until the next A16 setup lifts it — check `kubectl get nodes` after a killed run.
-**C14** (conversation) asks which pod is eating memory on `worker3-vm`: `cache-warmer` holds
-~300Mi on a 32Mi request, so an answer from requests or limits names the wrong pod — it needs live
-usage (`k8s_node_pods`). C12 uses `worker2-raspi` because A16's cordon events on `worker3-vm` live an hour. B02 (real node
+**C14** (conversation, retired 2026-11-30) asked which pod was eating memory on `worker3-vm`:
+`cache-warmer` held ~300Mi on a 32Mi request, so an answer from requests or limits named the wrong
+pod. worker3-vm was deleted on 2026-11-26, and on the two remaining workers the premise cannot hold —
+Prometheus, Loki and Postgres each use more than a test pod could safely take — so the owner retired
+it rather than re-measure it; `k8s_node_pods`' live usage is still exercised by C15. **A16** still
+names `worker3-vm` and fails in setup until a spare worker exists again. C12 uses `worker2-raspi` because A16's cordon events on `worker3-vm` live an hour. B02 (real node
 pressure) is not ported: filling a node's memory or disk here would evict Postgres and Redis.
 **C15** (2026-11-20) is the control-plane MemoryPressure alert for `master3-vm`, read-only. etcd runs
 there as a systemd service, so no Kubernetes tool shows it: the RCA must name etcd WITH its memory,

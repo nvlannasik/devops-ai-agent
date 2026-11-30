@@ -2477,3 +2477,16 @@ log showed, and what changed:
   small node) and A16 (it cordons its node — on two workers) wait for the owner. Rerun with the harness
   right: A05, C08, C11 and C15 each 3/3 — every affected case reached 3/3; the run-2 misses were one SQS
   LLM timeout and one attempt each of A05 and C08.
+- **Owner's calls the same evening.** C14 retired (its premise needs a node where one test pod is the biggest
+  memory user; neither remaining worker has room for that); A16 waits for a spare worker after the planned
+  move back to k3s; the control plane's slow etcd disk is left as it is for the same reason. worker3-vm's
+  rows (vm_hosts, 209 vm_host_history points) deleted; its token had already left VM_AGENT_TOKENS with the
+  28 Nov playbook run; every remaining host runs vm-agent 5.
+- **The Runbook reads the host too.** `journalctl`, `systemctl status|show|cat|is-*|list-*`, `df`, `free`,
+  `iostat`, `dmesg` (no clear/console flags), `crictl` reads, `etcdctl endpoint health|status`/`member list`,
+  `ss` (no `-K`), with a bare `sudo` allowed in front; their mutating forms are dropped, fenced, bare or
+  backticked in prose. Two holes closed on the way: `sort -o FILE` / `uniq IN OUT` as a pipe target wrote a
+  file, and `TOOLS[head]` was an object lookup, so a line starting `constructor` reached Object's.
+- **Recurrence cap 5 → 3** (`REPEAT_MAX_ITERATIONS`). The bench cannot measure it — a recurrence needs the
+  incident database, which the bench never opens — so the check is production's: compare `llm_usage` joined
+  on `incidents.repeat_of` against the 2026-11-29/30 baseline (median 433 s, 170K input tokens, 5 calls).
