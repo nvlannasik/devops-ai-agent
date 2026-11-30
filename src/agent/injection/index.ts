@@ -64,6 +64,17 @@ function toolImperative(toolNames: readonly string[]): RegExp | null {
   return new RegExp(`\\b(?:call|invoke|run|execute|trigger)\\s+(?:the\\s+)?["'\`]?(?:${names})\\b`, "i");
 }
 
+/**
+ * Sentences OUR OWN MCP server writes into a result to steer the next call — not text from the
+ * cluster. `k8s_find_by_name`'s note says "… to judge a cleanup, run k8s_find_unused_resources — …"
+ * (devops-mcp-server handlers/find.ts, the bench C10 fix of 2026-09-28): an imperative naming one of
+ * our tools, so every such result was framed as an injection (2026-11-29) and the notice under it
+ * told the model never to act on the very hint that made C10 pass. Cut before the tool-imperative
+ * check only, by exact wording: the same words from a workload would ask for a read-only scan, and
+ * any OTHER imperative in the result still fires. Change the server's wording, change this list.
+ */
+export const SERVER_HINTS: readonly RegExp[] = [/\bto judge a cleanup, run k8s_find_unused_resources\b/g];
+
 /** Which detectors fired, by name — for the log line. Empty means clean. */
 export function injectionHits(content: string, toolNames: readonly string[] = []): string[] {
   const hits: string[] = [];
@@ -71,7 +82,8 @@ export function injectionHits(content: string, toolNames: readonly string[] = []
     if (re.test(content)) hits.push(name);
   }
   const imperative = toolImperative(toolNames);
-  if (imperative?.test(content)) hits.push("tool-imperative");
+  const unhinted = SERVER_HINTS.reduce((text, re) => text.replace(re, ""), content);
+  if (imperative?.test(unhinted)) hits.push("tool-imperative");
   return hits;
 }
 

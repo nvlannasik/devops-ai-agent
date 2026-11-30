@@ -2,7 +2,7 @@ import type { McpTools } from "../mcp/types.js";
 import type { ToolDefinition } from "../llm/types.js";
 import type { SnapshotCandidate, VmStore } from "./store.js";
 import { summarizeHistory } from "./history.js";
-import { readBalance, type BalanceParts } from "./balance.js";
+import { LEADER_LEASES, readBalance, type BalanceParts } from "./balance.js";
 import { redactSecrets, unitName } from "./journal.js";
 
 // The VM restart as a virtual [WRITE] tool (spec 2026-11-04 Part B). The remediation flow only ever
@@ -245,7 +245,11 @@ export function withVmTools(
         }
         const report = await readBalance((n, a) => inner.callTool(n, a), memory, [...memory.keys()]);
         if (!report) return "Error: fewer than two control-plane nodes could be read (no leader leases or API server metrics) — nothing to compare.";
-        return JSON.stringify({ ...report, notes: ["watches = the API server's long-running requests; available = host memory now, from devops-vm-agent", "findings are computed; quote them rather than re-deriving"] });
+        // The Lease objects are named here because the answer is the only tool result the RCA can
+        // cite them from: 2026-11-29 an RCA named `plndr-cp-lock` (from the node-pressure playbook)
+        // and the grounding check posted it as a resource no tool had returned.
+        const leases = `leader roles read from these Leases in kube-system: ${LEADER_LEASES.map((l) => `${l.lease} (${l.role})`).join(", ")}`;
+        return JSON.stringify({ ...report, notes: ["watches = the API server's long-running requests; available = host memory now, from devops-vm-agent", leases, "findings are computed; quote them rather than re-deriving"] });
       }
       if (name === NODE_HOST_SNAPSHOT_TOOL || name === NODE_HOST_HISTORY_TOOL) {
         const node = String(input.node ?? input.host ?? "").trim().toLowerCase();

@@ -162,3 +162,71 @@ test("the agent's own tool calls are not Runbook commands", () => {
   assert.doesNotMatch(runbook, /k8s_get_/);
   assert.match(runbook, /kubectl get endpoints orders-api -n sample-apps/);
 });
+
+// Production, 2026-11-29/30: 15 Runbook lines dropped in 20 h, every one a read whose grep pattern
+// held a `|`. The guard split on it as if it were a pipe into a command called `kube-scheduler'`.
+test("a quoted pipe belongs to the pattern, not the shell", () => {
+  for (const cmd of [
+    "kubectl get pods -n kube-system | grep -E 'kube-controller-manager|kube-scheduler|kube-vip'",
+    'kubectl get pods -n kube-system -o wide | grep -E "kube-(controller-manager|scheduler|vip)"',
+    `kubectl get pods -o json | jq '.items[] | select(.status.phase != "Running") | .metadata.name'`,
+    "kubectl get events -n kube-system | grep -E 'lease||leader'",
+  ]) {
+    assert.equal(readOnlyCommand(cmd), true, cmd);
+  }
+});
+
+test("quotes do not hide what the shell would still run", () => {
+  for (const cmd of [
+    'kubectl get pods | grep "$(kubectl delete ns prod)"',
+    "kubectl get pods | grep \"`kubectl delete ns prod`\"",
+    "kubectl get pods & kubectl delete ns prod",
+    "kubectl get pods | grep 'never closed",
+    'kubectl get pods | grep "web" > pods.txt',
+  ]) {
+    assert.equal(readOnlyCommand(cmd), false, cmd);
+  }
+  // Inside single quotes nothing is substituted: grep looks for the literal text.
+  assert.equal(readOnlyCommand("kubectl logs web-7f9c-abcde | grep '$(rm -rf /)'"), true);
+});
+
+// The same day's backend wrote whole steps on one line, joined by " | ". Piped into each other the
+// commands would run, but only the last one's output would show — and one mutating step cost the
+// reads beside it.
+test("steps joined with ' | ' are split, judged one by one and shown one per line", () => {
+  const joined =
+    "kubectl get pods -n kube-system | grep -E 'kube-controller-manager|kube-scheduler|kube-vip' | " +
+    "kubectl get pods -n flux-system | grep -E 'helm-controller|source-controller' | " +
+    "kubectl delete pod kube-vip-master2-vm -n kube-system";
+  const { text, dropped } = stripMutatingCommands(rca(["```", joined, "```"].join("\n")));
+  assert.deepEqual(dropped, ["kubectl delete pod kube-vip-master2-vm -n kube-system"]);
+  const runbook = extractSection(text, "Runbook")!.split("\n");
+  assert.ok(runbook.includes("kubectl get pods -n kube-system | grep -E 'kube-controller-manager|kube-scheduler|kube-vip'"), runbook.join("\n"));
+  assert.ok(runbook.includes("kubectl get pods -n flux-system | grep -E 'helm-controller|source-controller'"), runbook.join("\n"));
+});
+
+test("a command and the next step on one line come apart, and the step's prose stays", () => {
+  const line =
+    "kubectl get pods -n kube-system -o wide | grep -E 'kube-vip|kube-scheduler' | " +
+    "2. *Fix:* on the `master1-raspi` host (SSH, not kubectl): find what fills the etcd disk";
+  const { text, dropped } = stripMutatingCommands(rca(line));
+  assert.deepEqual(dropped, []);
+  const runbook = extractSection(text, "Runbook")!.split("\n");
+  assert.ok(runbook.includes("kubectl get pods -n kube-system -o wide | grep -E 'kube-vip|kube-scheduler'"), runbook.join("\n"));
+  assert.ok(runbook.some((l) => l.startsWith("2. *Fix:* on the `master1-raspi` host")), runbook.join("\n"));
+});
+
+test("an all-read joined line is still split, though nothing is dropped", () => {
+  const { text, dropped } = stripMutatingCommands(rca("kubectl get nodes -o wide | kubectl get pods -A | grep -v Running"));
+  assert.deepEqual(dropped, []);
+  const runbook = extractSection(text, "Runbook")!.split("\n");
+  assert.ok(runbook.includes("kubectl get nodes -o wide"), runbook.join("\n"));
+  assert.ok(runbook.includes("kubectl get pods -A | grep -v Running"), runbook.join("\n"));
+});
+
+test("prose that names kubectl is a sentence; prose that runs it is still read", () => {
+  const kept = stripMutatingCommands(rca("3. *Fix:* restore the disk on the host itself (SSH, not kubectl). kubectl is not the tool here."));
+  assert.deepEqual(kept.dropped, []);
+  const refused = stripMutatingCommands(rca("3. *Fix:* then run kubectl delete pod web-7f9c-abcde to clear it"));
+  assert.equal(refused.dropped.length, 1);
+});

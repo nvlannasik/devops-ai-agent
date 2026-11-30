@@ -170,6 +170,7 @@ test("each playbook is reachable from a realistic alert line", () => {
     ["pvc-pending", "PersistentVolumeClaim data-0 is Pending"],
     ["forbidden", "Error: pods is forbidden — RBAC denied"],
     ["gitops-drift", "the running image does not match what the HelmRelease declares"],
+    ["control-plane", "KubernetesPodCrashLooping: pod kube-system/kube-scheduler-master2-vm restarted 3 times"],
     // Verbatim from the Loki Ruler rules in gitops-devops-ai-manifest
     // (apps/base/systems/loki/rules.yaml), rendered the way buildGroupAlertText renders them.
     // Both alertnames are log vocabulary, not metric vocabulary: before log-alert existed they

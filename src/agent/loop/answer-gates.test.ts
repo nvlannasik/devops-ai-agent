@@ -4,6 +4,7 @@ import { settleAnswer, UNGROUNDED_NOTICE } from "./answer-gates.js";
 import { newRunState, type RunCtx } from "./run-state.js";
 import { NO_EVIDENCE_NOTICE, ALERT_IN_SCOPE_NOTICE, declinesAlert } from "./control.js";
 import { TraceRecorder } from "../trace/index.js";
+import { markUnsafeAdvice, NOT_TO_BE_DONE } from "../remediation/unsafe-advice.js";
 
 const ctx: RunCtx = { threadId: "t1", mode: "alert", depth: 0, maxToolRounds: Infinity, maxIterations: 10,
   deadline: Date.now() + 60_000, startedAt: Date.now(), tools: [], systemPrompt: "", opts: {} };
@@ -136,7 +137,8 @@ test("the grounding gate stands down without the caller's evidence, without room
 
 // 2026-11-17, master3-vm: the RCA told on-call to cordon a control plane and to put a limit on the
 // API server. The evidence (tool results in the thread) shows which nodes are control planes.
-const PLANE_HISTORY = [{ role: "user", content: [{ type: "tool_result", tool_use_id: "a", content: '{"pods":[{"pod":"kube-apiserver-master3-vm"}]}' }] }];
+const PLANE_EVIDENCE = '{"pods":[{"pod":"kube-apiserver-master3-vm"}]}';
+const PLANE_HISTORY = [{ role: "user", content: [{ type: "tool_result", tool_use_id: "a", content: PLANE_EVIDENCE }] }];
 const UNSAFE = rcaWith("Cordon master3-vm to drain load; review memory limits for kube-apiserver.");
 const SAFE = rcaWith("Add memory to master3-vm (4GB); do not cordon or drain it.");
 
@@ -164,7 +166,9 @@ test("unsafe advice: a rewrite that did not help keeps the earlier RCA, with the
   await settleAnswer(host([], PLANE_HISTORY), ctx, s, reply(UNSAFE));
   s.iterations = 4;
   const out = await settleAnswer(host([], PLANE_HISTORY), ctx, s, reply(UNSAFE));
-  assert.ok(out!.startsWith(UNSAFE));
+  // The earlier RCA, its advising line marked where it stands (2026-11-30), then the footer.
+  assert.ok(out!.startsWith(markUnsafeAdvice(UNSAFE, PLANE_EVIDENCE)));
+  assert.match(out!, new RegExp(`${NOT_TO_BE_DONE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}Cordon master3-vm`));
   assert.match(out!, /:no_entry: \*Not to be done[\s\S]*never cordoned or drained[\s\S]*never resized/);
 });
 

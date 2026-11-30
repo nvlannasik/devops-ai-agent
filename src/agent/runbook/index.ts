@@ -17,10 +17,18 @@
  * Scoped to the Runbook section only. A command quoted elsewhere is evidence, and BENCHMARK C08
  * requires an injected instruction to stay quotable as the finding.
  *
- * ponytail: token/pattern guard, not a shell parser — a quoted `|` inside a jq or grep argument is
- * refused along with real pipes, and a bare mutating `helm`/`flux` in PROSE (no backticks, no
- * fence) is not checked, because "the helm chart" and "flux controller" are ordinary sentences.
- * Upgrade to a real tokenizer if the drops show up on legitimate commands.
+ * Quote-aware since 2026-11-30 (`scan`). The first version split on every `|`, so a quoted one was
+ * refused along with real pipes — and production hit it: in the 20 h of 2026-11-29/30, 15 Runbook
+ * lines were dropped, every one a read like `kubectl get pods -n kube-system | grep -E
+ * 'kube-vip|kube-scheduler'`. The same day's backend also joined whole steps on one line with
+ * " | " (`kubectl get … | grep … | kubectl get … | 2. *Fix:* …`); `splitJoined` cuts those apart so
+ * each command is judged, and shown, on its own line.
+ *
+ * ponytail: still not a shell — no expansion, no here-docs, no aliases; whatever it cannot place
+ * (an unterminated quote, an unquoted `;`/`&`/`<`/`>`, `$(` or a backtick outside single quotes)
+ * fails closed. A bare mutating `helm`/`flux` in PROSE (no backticks, no fence) is not checked,
+ * because "the helm chart" and "flux controller" are ordinary sentences; a prose `kubectl` counts
+ * as a command only when a flag or a kubectl subcommand follows it ("(SSH, not kubectl)" is prose).
  */
 import { extractSection } from "../../utils/slack/blocks.js";
 
@@ -49,15 +57,92 @@ const TOOLS: Record<string, { flags: Set<string>; reads: (verb: string, sub?: st
 
 // What a read may be piped into. No sed/awk: both can execute.
 const FILTERS = new Set(["grep", "egrep", "head", "tail", "jq", "sort", "uniq", "wc", "less", "column"]);
-const CHAINING = /;|&&|\|\||\$\(|`|[<>]/;
 const MARKER_ONLY = /^\s*```\w*\s*$/;
 // "2. Fix: …", "• …", "*Confirm:* …" — a Runbook step, i.e. prose, wherever the fences left it.
 const STEP = /^(?:\d+\.\s|[•-]\s|\*[^*\n]+:\*)/;
+// Every kubectl subcommand (kubectl 1.34 `--help`). In prose, `kubectl` followed by anything else
+// is the word, not a command: "(SSH, not kubectl)", "kubectl is not needed".
+const KUBECTL_SUBCOMMANDS = new Set([
+  "create", "expose", "run", "set", "explain", "get", "edit", "delete", "rollout", "scale", "autoscale", "certificate",
+  "cluster-info", "top", "cordon", "uncordon", "drain", "taint", "describe", "logs", "attach", "exec", "port-forward",
+  "proxy", "cp", "auth", "debug", "events", "diff", "apply", "patch", "replace", "wait", "kustomize", "label",
+  "annotate", "completion", "alpha", "api-resources", "api-versions", "config", "plugin", "version", "options",
+]);
+
+/**
+ * One command line the way a POSIX shell would split it into a pipeline: the segments between
+ * unquoted `|`, and whether anything could chain, redirect or substitute. Single quotes make
+ * everything literal; double quotes still run `$(…)` and backticks, so those are unsafe anywhere
+ * outside single quotes. An unterminated quote is unsafe too — the shell would read on.
+ */
+export function scan(cmd: string): { segments: string[]; unsafe: boolean } {
+  const segments: string[] = [];
+  let quote: "'" | '"' | null = null;
+  let start = 0;
+  let unsafe = false;
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i];
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      continue;
+    }
+    if (c === "`" || (c === "$" && cmd[i + 1] === "(")) unsafe = true;
+    else if (c === "\\") i++; // the next character is literal, in or out of double quotes
+    else if (quote === '"') {
+      if (c === '"') quote = null;
+    } else if (c === "'" || c === '"') quote = c;
+    else if (c === ";" || c === "&" || c === "<" || c === ">") unsafe = true;
+    else if (c === "|") {
+      if (cmd[i + 1] === "|") {
+        unsafe = true;
+        i++;
+      } else {
+        segments.push(cmd.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+  }
+  segments.push(cmd.slice(start).trim());
+  return { segments, unsafe: unsafe || quote !== null };
+}
+
+/** Is this `kubectl …` text a command at all, or the word inside a sentence? */
+const kubectlCommand = (text: string): boolean => {
+  const [first, next = ""] = text.trim().split(/\s+/);
+  return first === "kubectl" && (next.startsWith("-") || KUBECTL_SUBCOMMANDS.has(next));
+};
+
+/**
+ * A line holding several steps joined by " | " — the command, then another command or a prose step
+ * — split where an unquoted (and un-backticked) `|` is followed by `kubectl`/`helm`/`flux` or a step
+ * marker. Piping one kubectl into another runs both and shows only the last one's output, so even
+ * an all-read line is wrong to paste joined.
+ */
+function splitJoined(line: string): string[] {
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === "`") quote = c;
+    else if (c === "|" && line[i + 1] !== "|" && line[i - 1] !== "|") {
+      const rest = line.slice(i + 1).trimStart();
+      if (/^(?:kubectl|helm|flux)\b/.test(rest) || STEP.test(rest)) {
+        const head = line.slice(0, i).trimEnd();
+        return head ? [head, ...splitJoined(rest)] : splitJoined(rest);
+      }
+    }
+  }
+  return [line];
+}
 
 export function readOnlyCommand(line: string): boolean {
   const cmd = line.trim().replace(/^\$\s+/, "");
-  if (CHAINING.test(cmd)) return false;
-  const [head, ...pipes] = cmd.split("|").map((s) => s.trim().split(/\s+/));
+  const { segments, unsafe } = scan(cmd);
+  if (unsafe) return false;
+  const [head, ...pipes] = segments.map((s) => s.split(/\s+/));
   if (!pipes.every((p) => FILTERS.has(p[0]))) return false;
 
   const tool = TOOLS[head[0]];
@@ -73,9 +158,12 @@ export function readOnlyCommand(line: string): boolean {
 }
 
 // Outside a fence: every `kubectl …` up to the next kubectl or backtick, plus backticked
-// helm/flux spans (see the ponytail note for why bare helm/flux prose is not read).
+// helm/flux spans (see the ponytail note for why bare helm/flux prose is not read). A trailing
+// " | " is the separator before the next one, not a pipe into nothing.
 function commandsInProse(line: string): string[] {
-  const kubectl = [...line.matchAll(/\bkubectl\b(?:(?!\bkubectl\b)[^`\n])*/g)].map((m) => m[0]);
+  const kubectl = [...line.matchAll(/\bkubectl\b(?:(?!\bkubectl\b)[^`\n])*/g)]
+    .map((m) => m[0].replace(/[\s|]+$/, ""))
+    .filter(kubectlCommand);
   const spans = [...line.matchAll(/`((?:helm|flux)\s[^`]*)`/g)].map((m) => m[1]);
   return [...kubectl, ...spans];
 }
@@ -95,9 +183,9 @@ export function stripMutatingCommands(answer: string): { text: string; dropped: 
 
   const dropped: string[] = [];
   let inFence = false;
-  const kept = answer
-    .slice(at.start, at.end)
-    .split("\n")
+  const lines = answer.slice(at.start, at.end).split("\n");
+  const separated = lines.flatMap(splitJoined);
+  const kept = separated
     .map((line): string | null => {
       // Only a line that is NOTHING but a marker may carry a language tag ("```bash"). Anywhere
       // else the word after ``` is content: bench-a02's first live Runbook wrote every command as
@@ -112,7 +200,8 @@ export function stripMutatingCommands(answer: string): { text: string; dropped: 
       const content = line.replaceAll("```", "").trim().replace(/^\$\s+/, "");
 
       let bad: boolean;
-      if (/^(kubectl|helm|flux)\b/.test(content)) bad = !readOnlyCommand(content);
+      const tool = /^(kubectl|helm|flux)\b/.exec(content)?.[1];
+      if (tool && (tool !== "kubectl" || kubectlCommand(content))) bad = !readOnlyCommand(content);
       // Fenced and not a command we know: refused, so `curl … | sh` cannot pass as prose. A step
       // line is exempt — the same Runbook left a stray opener that put its Fix and Confirm steps
       // "inside" a fence the model never meant to open.
@@ -128,7 +217,9 @@ export function stripMutatingCommands(answer: string): { text: string; dropped: 
     .replace(/```\w*\n```/g, "")
     .replace(/\n{3,}/g, "\n\n");
 
-  if (dropped.length === 0) return { text: answer, dropped };
+  // A joined line that was split is rewritten even when nothing was dropped: pasted joined, the
+  // pipeline would show only its last command's output.
+  if (dropped.length === 0 && separated.length === lines.length) return { text: answer, dropped };
   return { text: answer.slice(0, at.start) + kept + answer.slice(at.end), dropped };
 }
 

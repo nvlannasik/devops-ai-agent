@@ -7,7 +7,7 @@ import type { ConversationMemory } from "../memory/index.js";
 import { observedText, groundingGaps } from "../grounding/index.js";
 import { rcaGaps, rcaGapNotice } from "../rca-completeness/index.js";
 import { imageGapRepo, IMAGE_GAP_NOTICE } from "../remediation/evidence-refusals.js";
-import { unsafeAdvice, UNSAFE_ADVICE_NOTICE, unsafeAdviceFooter } from "../remediation/unsafe-advice.js";
+import { unsafeAdvice, markUnsafeAdvice, UNSAFE_ADVICE_NOTICE, unsafeAdviceFooter } from "../remediation/unsafe-advice.js";
 import type { TraceRecorder } from "../trace/index.js";
 import {
   extractText, needsEvidence, noToolRoundLeft, NO_EVIDENCE_NOTICE, FABRICATED_EVIDENCE_NOTICE,
@@ -98,7 +98,9 @@ async function groundedAnswer(h: GateHost, ctx: RunCtx, s: RunState, answer: str
  * An RCA gets ONE rewrite round with the lines and the reasons; the retry is taken only when it is
  * still an RCA, lost no section and advises fewer of them, else the earlier RCA is kept. Whatever
  * advice is left — after the round, with no round to spend, or in a reply that is not an RCA — goes
- * out with a footer naming why it must not be done, so the reader never sees it unanswered.
+ * out with a footer naming why it must not be done, so the reader never sees it unanswered — and
+ * since 2026-11-30 with each such line marked where it stands (`markUnsafeAdvice`): 5 of 31 RCAs in
+ * 20 h of control-plane alerts had no round left, and their body still read "restart etcd".
  */
 async function adviceChecked(h: GateHost, ctx: RunCtx, s: RunState, answer: string): Promise<string | null> {
   const evidence = [observedText(await h.memory.get(ctx.threadId)), ctx.opts.grounding ?? ""].join("\n");
@@ -111,7 +113,7 @@ async function adviceChecked(h: GateHost, ctx: RunCtx, s: RunState, answer: stri
     if (!take) h.trace().resolveNudge(ctx.threadId, "kept-earlier");
     const [chosen, left] = take ? [answer, after] : [held, before];
     logger.info(`[${ctx.threadId}] the unsafe-advice round left ${after.length} of ${before.length} — ${take ? "taking the rewrite" : "keeping the earlier RCA"}`);
-    return left.length ? chosen + unsafeAdviceFooter(left) : chosen;
+    return left.length ? markUnsafeAdvice(chosen, evidence) + unsafeAdviceFooter(left) : chosen;
   }
   const found = unsafeAdvice(answer, evidence);
   if (found.length === 0) return answer;
@@ -119,7 +121,7 @@ async function adviceChecked(h: GateHost, ctx: RunCtx, s: RunState, answer: stri
   if (!s.adviceNudged && isRcaResponse(answer) && s.iterations < ctx.maxIterations && Date.now() < ctx.deadline) {
     s.adviceNudged = true;
     s.adviceHeld = answer;
-    s.adviceFallback = answer + unsafeAdviceFooter(found);
+    s.adviceFallback = markUnsafeAdvice(answer, evidence) + unsafeAdviceFooter(found);
     logger.info(`[${ctx.threadId}] the answer advises never-actions (${rules}) — one rewrite round`);
     h.trace().gate(ctx.threadId, "unsafe-advice", "nudge", rules);
     await h.memory.append(ctx.threadId, { role: "user", content: UNSAFE_ADVICE_NOTICE(found) });
@@ -127,7 +129,7 @@ async function adviceChecked(h: GateHost, ctx: RunCtx, s: RunState, answer: stri
   }
   logger.warn(`[${ctx.threadId}] the answer advises never-actions (${rules}) and no round is left — posting it with the footer`);
   h.trace().gate(ctx.threadId, "unsafe-advice", "footer", rules);
-  return answer + unsafeAdviceFooter(found);
+  return markUnsafeAdvice(answer, evidence) + unsafeAdviceFooter(found);
 }
 
 /**

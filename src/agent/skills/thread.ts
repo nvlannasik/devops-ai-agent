@@ -59,9 +59,12 @@ export function selectForThread(
   const all = [...known, ...selected];
   let playbooks = 0;
   const merged = all.filter((s) => isShapeSkill(s) || ++playbooks <= MAX_THREAD_SKILLS);
-  const capped = all.length - merged.length;
-  if (capped > 0) {
-    logger.info(`[${threadId}] ${capped} skill(s) past the per-thread cap of ${MAX_THREAD_SKILLS}, not loaded`);
+  // Named, like the overflow line above: production hit this 146 times in 20 h (2026-11-29/30) and
+  // the line never said WHICH playbook lost its place, so "the control-plane guidance was never
+  // loaded" could not be read from the log.
+  const capped = all.filter((s) => !merged.includes(s)).map((s) => s.name);
+  if (capped.length > 0) {
+    logger.info(`[${threadId}] ${capped.length} skill(s) past the per-thread cap of ${MAX_THREAD_SKILLS}, not loaded: ${capped.join(", ")}`);
   }
 
   tracked.delete(threadId); // re-insert so this thread becomes the most recent

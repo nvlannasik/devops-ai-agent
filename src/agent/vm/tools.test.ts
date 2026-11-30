@@ -168,6 +168,8 @@ test("control_plane_balance reads through the wrapped tools and the bound cluste
   assert.deepEqual(out.rows.map((r: any) => [r.node, r.roles, r.watches, r.available]), [["m1", ["controller-manager", "API VIP (kube-vip)"], 300, "100Mi"], ["m2", ["scheduler"], 100, "900Mi"]]);
   assert.equal(out.findings.length, 3);
   assert.ok(calls.includes("prometheus_query"));
+  // The Lease names ride in the answer, so an RCA that names `plndr-cp-lock` cites a tool result.
+  assert.ok(out.notes.some((n: string) => /plndr-cp-lock \(API VIP \(kube-vip\)\)/.test(n) && /kube-scheduler \(scheduler\)/.test(n)), out.notes.join(" / "));
 });
 
 const journalStore = (results: Array<{ status: string; result: Record<string, unknown> | null } | null>, alive = true) => {
