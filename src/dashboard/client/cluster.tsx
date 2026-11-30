@@ -146,7 +146,7 @@ function KeyRow({ what, k }: { what: string; k: DashboardGitKey | undefined }): 
       <code translate="no">{`${k.path}:${k.line}`}</code>
       <code translate="no">{k.key}</code>
       <span>= <code translate="no">{k.gitValue}</code></span>
-      {k.drift ? <span className="font-semibold uppercase text-[var(--warning)]">drift — the cluster runs something else</span> : null}
+      {k.drift ? <span className="font-semibold text-[var(--warning)]">Drift — the cluster runs something else</span> : null}
     </li>
   );
 }

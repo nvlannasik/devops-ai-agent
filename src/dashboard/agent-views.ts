@@ -286,7 +286,7 @@ export function contextPage(v: ContextView, openIncidents?: number): string {
     return (
       `<article class="card skill-card">` +
       `<header><a href="${esc(skillHref(k.name))}"><code translate="no">${esc(k.name)}</code></a>` +
-      (k.when === "always" ? `<span class="badge">ALWAYS</span>` : "") +
+      (k.when === "always" ? `<span class="badge">always</span>` : "") +
       `</header>` +
       `<p>${esc(k.description)}</p>` +
       (k.when === "always" ? "" : `<code class="skill-when" translate="no" title="${esc(k.when)}">${esc(k.when)}</code>`) +

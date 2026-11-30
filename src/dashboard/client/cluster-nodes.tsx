@@ -57,7 +57,7 @@ function PanelHead({ d }: { d: ClusterFlowNode["data"] }): React.JSX.Element {
         ) : null}
       </div>
       {columns.map((c) => (
-        <span key={c.label} className="absolute top-[2.75rem] text-2xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ left: c.x }}>
+        <span key={c.label} className="absolute top-[2.75rem] text-xs font-medium text-muted-foreground" style={{ left: c.x }}>
           {c.label}
         </span>
       ))}
@@ -82,7 +82,7 @@ export function ClusterNodeCard({ data: d }: NodeProps<ClusterFlowNode>): React.
     <div className="flex w-full min-w-0 items-center gap-2 text-left">
       <Glyph icon={warn ? TriangleAlert : kind.icon} color={accent} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="text-2xs uppercase tracking-wide text-muted-foreground">{kind.caption}</span>
+        <span className="text-xs text-muted-foreground">{kind.caption}</span>
         <span className={cn("block truncate font-mono text-sm font-medium text-foreground", warn && "text-[var(--warning)]")}>{d.label}</span>
         {d.sub ? <span className="block truncate font-mono text-2xs text-muted-foreground">{d.sub}</span> : null}
       </div>
