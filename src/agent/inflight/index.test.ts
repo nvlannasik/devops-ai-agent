@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { InFlightRegistry, REDIS_KEYS } from "./index.js";
+import { InFlightRegistry, REDIS_KEYS, ResumeQueue, RESUME_TTL_SECONDS } from "./index.js";
 import { fakeRedis } from "./fake-redis.test.js";
 
 // Cross-replica in-flight alerts (2026-10-22). The investigating pod keeps its own `unstored`
@@ -57,3 +57,28 @@ test("a failing Redis fails open: nothing throws, nothing is found", async () =>
   await r.remove("111.1");
 });
 
+
+// A shutdown's cut investigations (2026-11-30): kept for the next pod, claimed exactly once.
+const JOB = {
+  channel: "C1", threadTs: "333.3", issueText: "alert text", labels: { alertname: "A", namespace: "ns" }, delegation: "",
+  alertSeverity: "critical", changeScope: { alertAt: "2026-11-30T02:50:00.000Z", subjects: [], serviceSubjects: [] },
+  noticeTs: "333.4", running: ENTRY, cutAt: 1,
+};
+
+test("a cut investigation is kept for 30 minutes and claimed by exactly one replica", async () => {
+  const redis = fakeRedis();
+  const leaving = new ResumeQueue(() => redis);
+  assert.equal(await leaving.save(JOB), true);
+  const ttl = redis.ttlOf(`${REDIS_KEYS.resume.prefix}:333.3`);
+  assert.equal(ttl, RESUME_TTL_SECONDS);
+  const [a, b] = [new ResumeQueue(() => redis), new ResumeQueue(() => redis)];
+  const [first, second] = await Promise.all([a.claim(), b.claim()]);
+  assert.deepEqual([...first, ...second], [JOB], "one claim, whoever ran first");
+  assert.deepEqual(await a.claim(), [], "and it is gone");
+});
+
+test("without Redis nothing is kept, and the caller is told so", async () => {
+  const q = new ResumeQueue(() => null);
+  assert.equal(await q.save(JOB), false);
+  assert.deepEqual(await q.claim(), []);
+});

@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { InFlightRegistry, ResumeQueue } from "../agent/inflight/index.js";
+import { fakeRedis } from "../agent/inflight/fake-redis.test.js";
 import assert from "node:assert/strict";
 import { InFlightWork, SlackApp } from "./index.js";
 
@@ -45,13 +47,20 @@ test("track hands the caller its own promise back", async () => {
 
 // The half that talks to Slack, driven through the prototype with a stub client — the class
 // itself connects to Slack in its constructor.
-const drainWith = async (track: (w: InFlightWork<any>) => void) => {
+const drainWith = async (track: (w: InFlightWork<any>) => void, redis: ReturnType<typeof fakeRedis> | null = null) => {
   const posted: Array<{ channel: string; thread_ts: string; text: string }> = [];
   const inFlight = new InFlightWork<any>();
   track(inFlight);
-  const self = { inFlight, app: { client: { chat: { postMessage: async (m: any) => void posted.push(m) } } } };
+  const self = {
+    inFlight,
+    unstored: new Map([["222.2", { key: "k" }]]),
+    inflight: new InFlightRegistry(() => redis),
+    resume: new ResumeQueue(() => redis),
+    app: { client: { chat: { postMessage: async (m: any) => void posted.push(m) } } },
+  };
   await (SlackApp.prototype as any).drain.call(self, 50);
-  return posted;
+  // Not enumerable, so `deepEqual(posted, [])` still compares only what was posted.
+  return Object.defineProperty(posted, "self", { value: self, enumerable: false }) as typeof posted & { self: typeof self };
 };
 
 test("every thread left waiting is told, once, in words that fit what it was waiting for", async () => {
@@ -67,4 +76,30 @@ test("every thread left waiting is told, once, in words that fit what it was wai
 
 test("a shutdown with everything finished posts nothing", async () => {
   assert.deepEqual(await drainWith((w) => void w.track({ channel: "C1", threadTs: "1.1", kind: "alert" }, after(5))), []);
+});
+
+// 2026-11-30: an alert cut by the shutdown is kept for the next pod, and its in-flight entry goes
+// with the old pod — left to its TTL, a re-fire would join a thread nobody answers.
+const JOB = {
+  channel: "C1", threadTs: "222.2", issueText: "alert text", labels: { alertname: "A", namespace: "ns" }, delegation: "",
+  alertSeverity: "critical", changeScope: { alertAt: "2026-11-30T02:50:00.000Z", subjects: [], serviceSubjects: [] },
+  running: { key: "k" }, cutAt: 0,
+};
+
+test("an alert cut by the shutdown is kept for the next pod, and the thread is told it will be picked up", async () => {
+  const redis = fakeRedis();
+  await new InFlightRegistry(() => redis).publish("222.2", { key: "k" });
+  const posted = await drainWith((w) => void w.track({ channel: "C1", threadTs: "222.2", kind: "alert", resume: JOB }, never()), redis);
+  assert.equal(posted.length, 1);
+  assert.match(posted[0]!.text, /pick it up again in this thread/);
+  const [kept] = await new ResumeQueue(() => redis).claim();
+  assert.equal(kept?.threadTs, "222.2");
+  assert.ok(kept!.cutAt > 0, "stamped when it was cut");
+  assert.deepEqual(await new InFlightRegistry(() => redis).remote(), new Map(), "its in-flight entry is gone");
+  assert.equal(posted.self.unstored.has("222.2"), false);
+});
+
+test("without Redis nothing is kept, and the thread gets the mention-me notice", async () => {
+  const posted = await drainWith((w) => void w.track({ channel: "C1", threadTs: "222.2", kind: "alert", resume: JOB }, never()));
+  assert.match(posted[0]!.text, /Mention me in this thread to investigate it again/);
 });

@@ -17,6 +17,7 @@ import logger from "../../utils/logger/index.js";
 /** The one Redis key prefix this module writes. See REDIS_KEYS in agent/memory for why these are named. */
 export const REDIS_KEYS = {
   inflight: { prefix: "inflight", holds: "alert investigations still running, per thread, 15m" },
+  resume: { prefix: "resume", holds: "alert investigations a shutdown cut short, per thread, 30m" },
 } as const;
 
 /** Longer than INVESTIGATION_TIMEOUT_SECONDS (300) plus the store: a pod that dies mid-run leaves nothing behind for long. */
@@ -109,6 +110,86 @@ export class InFlightRegistry {
     } catch (err) {
       logger.warn(`[inflight] ${op} failed — this pod sees only its own investigations: ${err instanceof Error ? err.message : err}`);
       return fallback;
+    }
+  }
+}
+
+/** How long a cut investigation waits for a pod to pick it up — past this, the thread's notice stands. */
+export const RESUME_TTL_SECONDS = 30 * 60;
+
+/**
+ * An alert investigation a shutdown cut short, with everything `investigateAlertInBackground` needs
+ * to run it again in the same thread. JSON in Redis, so the alert's start time travels as ISO text.
+ */
+export interface ResumeJob {
+  channel: string;
+  threadTs: string;
+  issueText: string;
+  labels: Record<string, string>;
+  delegation: string;
+  alertSeverity: string | null;
+  changeScope: { alertAt: string; subjects: string[]; serviceSubjects: string[] };
+  noticeTs?: string;
+  /** The in-flight entry it ran under, registered again when it resumes. */
+  running: InFlightEntry;
+  /** When the shutdown cut it (ms). */
+  cutAt: number;
+}
+
+const resumeKeyOf = (threadTs: string) => `${REDIS_KEYS.resume.prefix}:${threadTs}`;
+type ResumeRedis = Pick<Redis, "set" | "get" | "del" | "scan">;
+
+/**
+ * Alert investigations a shutdown cut short (2026-11-30). The drain waits 40 s and an investigation
+ * on that day's backend took a median 7 min, so every rollout or scale-down mid-investigation used to
+ * end in "mention me to investigate it again" — with the dedup claim still held for 12 h, so
+ * Alertmanager's repeats were suppressed and no RCA ever came unless a person asked. The cut job is
+ * kept here; whichever pod is alive next claims it (the DEL is the claim, so two replicas never run
+ * one twice) and runs it again in the same thread. Past RESUME_TTL_SECONDS it is dropped: a
+ * scale-to-zero that lasts is a decision, not an interruption. No Redis: nothing is kept, and the
+ * thread gets the old notice.
+ */
+export class ResumeQueue {
+  constructor(private readonly redis: () => ResumeRedis | null = getRedis) {}
+
+  /** True when the job was kept — the caller words the thread's notice by it. */
+  async save(job: ResumeJob): Promise<boolean> {
+    const r = this.redis();
+    if (!r) return false;
+    try {
+      return (await r.set(resumeKeyOf(job.threadTs), JSON.stringify(job), "EX", RESUME_TTL_SECONDS)) === "OK";
+    } catch (err) {
+      logger.warn(`[resume] could not keep the cut investigation of thread ${job.threadTs}: ${err instanceof Error ? err.message : err}`);
+      return false;
+    }
+  }
+
+  /** Every kept job this call deleted, i.e. claimed. A key another pod deleted first is skipped. */
+  async claim(): Promise<ResumeJob[]> {
+    const r = this.redis();
+    if (!r) return [];
+    try {
+      const keys: string[] = [];
+      let cursor = "0";
+      do {
+        const [next, batch] = await r.scan(cursor, "MATCH", `${REDIS_KEYS.resume.prefix}:*`, "COUNT", 100);
+        keys.push(...batch);
+        cursor = next;
+      } while (cursor !== "0");
+      const jobs: ResumeJob[] = [];
+      for (const key of keys) {
+        const raw = await r.get(key);
+        if (!raw || (await r.del(key)) !== 1) continue;
+        try {
+          jobs.push(JSON.parse(raw) as ResumeJob);
+        } catch {
+          logger.warn(`[resume] ${key} held no readable job — dropped`);
+        }
+      }
+      return jobs;
+    } catch (err) {
+      logger.warn(`[resume] could not read the cut investigations: ${err instanceof Error ? err.message : err}`);
+      return [];
     }
   }
 }

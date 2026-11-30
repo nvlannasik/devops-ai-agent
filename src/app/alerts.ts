@@ -17,6 +17,8 @@ import type { ResolvedThread } from "../agent/incidents/index.js";
 import { resolvedBlocks } from "./feedback.js";
 import { repeatLine, repeatNotice } from "../agent/incidents/repeat.js";
 import { userFacingError } from "../agent/llm/failure.js";
+import { alertState, type AlertState } from "../agent/remediation/verify.js";
+import type { ResumeJob } from "../agent/inflight/index.js";
 
 /**
  * What `markResolved` matches an incident on: alertname + namespace, plus the cluster label when
@@ -359,6 +361,15 @@ export class AlertFlow {
 
     const issueText = buildGroupAlertText(groupLabels, firing, payload.commonAnnotations);
 
+    // Its investigation is still running: a line in that thread, not a second investigation.
+    if (
+      await this.joinRunning(groupLabels, firing, alertName).catch((e) => {
+        logger.warn(`[slack] running-investigation check failed for ${alertName}, taking the normal path: ${errDetail(e)}`);
+        return false;
+      })
+    )
+      return;
+
     // Still firing, incident still open: a line in its thread, not a second investigation.
     if (
       await this.continueOpen(groupLabels, alertName).catch((e) => {
@@ -454,15 +465,118 @@ export class AlertFlow {
       cluster: groupLabels.cluster,
       keys: subjectOf(groupLabels).keys,
     };
-    this.host.unstored.set(threadId, running);
+    await this.launch({
+      channel,
+      threadTs: threadId,
+      issueText,
+      labels: groupLabels,
+      delegation: hint,
+      alertSeverity,
+      changeScope: { ...changeScope, alertAt: changeScope.alertAt.toISOString() },
+      noticeTs,
+      running,
+      cutAt: 0,
+    });
+  }
+
+  /**
+   * Registers an alert investigation (this replica's `unstored`, the Redis mirror) and starts it on
+   * the thread's queue. The job rides along as the in-flight work's meta, so a shutdown that cuts
+   * it can keep it for the next pod (`resumeInterrupted`).
+   */
+  private async launch(job: ResumeJob): Promise<void> {
+    // A held resolve never travels with the job: a resumed run asked Alertmanager just now.
+    const { resolved: _held, ...running } = job.running;
+    this.host.unstored.set(job.threadTs, running);
     // Mirrored so another replica can correlate against it and hand it a resolve (agent/inflight).
-    await this.host.inflight.publish(threadId, running);
+    await this.host.inflight.publish(job.threadTs, running);
+    const scope = { ...job.changeScope, alertAt: new Date(job.changeScope.alertAt) };
     void this.host.inFlight.track(
-      { channel, threadTs: threadId, kind: "alert" },
-      this.host.threadQueue.run(threadId, () =>
-        this.investigateAlertInBackground(channel, threadId, issueText, groupLabels, hint, alertSeverity, changeScope, noticeTs)
+      { channel: job.channel, threadTs: job.threadTs, kind: "alert", resume: job },
+      this.host.threadQueue.run(job.threadTs, () =>
+        this.investigateAlertInBackground(job.channel, job.threadTs, job.issueText, job.labels, job.delegation, job.alertSeverity, scope, job.noticeTs)
       )
     );
+  }
+
+  /**
+   * The group fired again while its investigation is still RUNNING — before the RCA is stored, so
+   * continueOpen and reopenFlap (both read stored incidents) cannot see it. Production 2026-11-29/30:
+   * `KubernetesPodCrashLooping` in kube-system — the control plane's static pods, one Alertmanager
+   * group — resolved and fired again faster than an investigation took (a median 7 min on that
+   * day's backend), and 18 of 33 investigations started while one for the same group was still
+   * running, each in its own thread with its own RCA. Now one line goes into the running thread. A
+   * resolve this replica held for it is dropped: the group is firing again, so the incident must
+   * not close on store (closeIfResolvedEarly also asks Alertmanager, which covers a resolve held on
+   * another replica). Any failure takes the normal path.
+   *
+   * ponytail: an entry left in Redis by a pod that crashed (no drain) still reads as running until
+   * its 15-minute TTL — a re-fire inside that window joins a thread nobody is answering. A drained
+   * shutdown removes its entries.
+   */
+  async joinRunning(groupLabels: Record<string, string>, firing: AlertItem[], alertName: string): Promise<boolean> {
+    const key = incidentKey(groupLabels);
+    const local = [...this.host.unstored].find(([, u]) => u.key === key);
+    const hit = local ?? [...(await this.host.inflight.remote())].find(([, e]) => e.key === key);
+    if (!hit) return false;
+    const [threadTs, entry] = hit;
+    const channel = entry.channel ?? config.slack.alertChannel;
+    if (!channel) return false;
+    const dropped = local !== undefined && local[1].resolved !== undefined;
+    if (dropped) delete local[1].resolved;
+    const pods = [...new Set(firing.map((a) => a.labels.pod).filter((p): p is string => !!p))];
+    const now = pods.length
+      ? ` — firing now: ${pods.slice(0, 6).map((p) => `\`${p}\``).join(", ")}${pods.length > 6 ? ` and ${pods.length - 6} more` : ""}`
+      : "";
+    await this.host.app.client.chat.postMessage({
+      channel,
+      thread_ts: threadTs,
+      text:
+        `🔁 *Fired again while this investigation is still running* — ${alertName}${now}. Same alert group, so it was ` +
+        `not investigated a second time${dropped ? " (the resolve that arrived meanwhile no longer applies)" : ""}; the RCA lands here.`,
+      mrkdwn: true,
+    });
+    logger.info(`[slack] ${alertName} fired again while its investigation runs in thread ${threadTs} — joined it, not re-investigated${dropped ? ", held resolve dropped" : ""}`);
+    return true;
+  }
+
+  /** Is the group firing right now, by Alertmanager (the one source for that)? Never throws: unreadable is "unknown". */
+  private async alertmanagerState(labels: Record<string, string>): Promise<AlertState> {
+    try {
+      const raw = await this.host.agent.clusterTool(labels.cluster ?? null, "alertmanager_get_alerts", {});
+      return alertState(raw, labels.alertname ?? null, labels.namespace ?? null, labels.cluster ?? null);
+    } catch {
+      return "unknown";
+    }
+  }
+
+  /**
+   * Picks up the alert investigations a shutdown cut short (agent/inflight ResumeQueue), on whichever
+   * pod claims them first — the new pod of a rollout comes up BEFORE the old one drains, so this is a
+   * poll, not a startup step. A group Alertmanager no longer has firing is closed with a line and its
+   * dedup claim released; firing — or unreadable, because a lost RCA costs more than one more run —
+   * runs again in the same thread.
+   */
+  async resumeInterrupted(): Promise<void> {
+    if (this.host.stopping) return;
+    const jobs = await this.host.resume.claim();
+    for (const job of jobs) {
+      const name = job.labels.alertname ?? "Unknown";
+      const state = await this.alertmanagerState(job.labels);
+      const post = (text: string) =>
+        this.host.app.client.chat
+          .postMessage({ channel: job.channel, thread_ts: job.threadTs, text, mrkdwn: true })
+          .catch((e) => logger.warn(`[resume] could not post into thread ${job.threadTs}: ${errDetail(e)}`));
+      if (state === "cleared") {
+        await this.host.dedup.clear(job.labels).catch(() => {});
+        await post(`✅ *Resolved while I was restarting* — ${name} is no longer firing, so the investigation I had to stop was not run again. Mention me if you still want it.`);
+        logger.info(`[resume] ${name} in thread ${job.threadTs} resolved during the restart — not re-run, dedup claim released`);
+        continue;
+      }
+      await post(`🔄 *Picking this investigation up again* — I restarted before it finished. Starting it over now; the RCA lands here.`);
+      logger.info(`[resume] ${name} in thread ${job.threadTs} cut ${Math.round((Date.now() - job.cutAt) / 60_000)} min ago — investigating again (Alertmanager: ${state})`);
+      await this.launch(job);
+    }
   }
 
   // D. resolved-alert loop: release the dedup claim (a re-fire must re-investigate),
@@ -535,6 +649,13 @@ export class AlertFlow {
   async closeIfResolvedEarly(threadId: string, labels: Record<string, string>): Promise<void> {
     const early = (this.host.unstored.get(threadId)?.resolved ?? (await this.host.inflight.resolvedFor(threadId))) as AlertItem[] | undefined;
     if (!early) return;
+    // The group may have fired again since that resolve (joinRunning) — ask the source of truth
+    // before closing. Unreadable keeps the old behaviour: the resolve is the last word we have.
+    const state = await this.alertmanagerState(labels);
+    if (state === "firing") {
+      logger.info(`[slack] ${labels.alertname} resolved mid-investigation but is firing again — incident in thread ${threadId} left open`);
+      return;
+    }
     try {
       const thread = await this.host.agent.resolveIncident(labels);
       if (!thread) return;
@@ -720,6 +841,8 @@ export class AlertFlow {
       if (incidentId) await this.closeIfResolvedEarly(threadId, labels);
     } catch (err) {
       logger.error(`[slack] background investigation failed for thread ${threadId}: ${errDetail(err)}`);
+      // Cut by a shutdown: the drain already told the thread (and kept the job), once is enough.
+      if (this.host.stopping) return;
       await this.host.app.client.chat
         .postMessage({
           channel,

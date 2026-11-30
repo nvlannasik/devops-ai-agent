@@ -1,3 +1,4 @@
+import type { ResumeJob } from "../agent/inflight/index.js";
 import type { ThreadLock } from "../agent/threadlock/index.js";
 
 // The work-queue primitives SlackApp runs every turn through (2026-10-21: out of app/index.ts):
@@ -111,7 +112,7 @@ export class InFlightWork<T> {
   }
 }
 
-export type Accepted = { channel: string; threadTs: string; kind: "mention" | "alert" };
+export type Accepted = { channel: string; threadTs: string; kind: "mention" | "alert"; resume?: ResumeJob };
 
 // Said in the thread that will otherwise never hear back. Nothing ran against the cluster that a
 // re-run would repeat — investigations are read-only and remediation needs a human's click.
@@ -119,3 +120,7 @@ export const RESTART_NOTICE: Record<Accepted["kind"], string> = {
   mention: "⚠️ I restarted before I could answer this, so nothing was posted for it. Mention me again to re-run it.",
   alert: "⚠️ I restarted before this investigation finished, so no RCA was posted. Mention me in this thread to investigate it again.",
 };
+
+/** For an alert whose job was kept (agent/inflight ResumeQueue): the next pod picks it up here. */
+export const RESUME_NOTICE =
+  "⚠️ I restarted before this investigation finished. I will pick it up again in this thread once I am back (within 30 minutes) if the alert is still firing — after that, mention me to investigate it again.";

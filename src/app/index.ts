@@ -12,7 +12,7 @@ import { isRcaResponse, leaksRcaStructure, type Block } from "../utils/slack/blo
 import { splitForSlack } from "../utils/slack/split.js";
 import logger, { errDetail } from "../utils/logger/index.js";
 import { RECENT_CHANGES_BLOCK } from "../agent/changes/index.js";
-import { Semaphore, ThreadQueue, InFlightWork, RESTART_NOTICE, type Accepted } from "./queue.js";
+import { Semaphore, ThreadQueue, InFlightWork, RESTART_NOTICE, RESUME_NOTICE, type Accepted } from "./queue.js";
 import type { SlackHost, UnstoredAlert } from "./host.js";
 import { MentionFlow } from "./mention.js";
 import { AlertFlow, type AlertmanagerPayload } from "./alerts.js";
@@ -21,7 +21,7 @@ import { RemediationFlow } from "./remediation.js";
 import { DigestSchedule } from "./digest.js";
 import { HostWatch } from "./host-watch.js";
 import { ThreadCommands } from "./commands.js";
-import { InFlightRegistry } from "../agent/inflight/index.js";
+import { InFlightRegistry, ResumeQueue } from "../agent/inflight/index.js";
 import { ThreadLock } from "../agent/threadlock/index.js";
 
 export { ThreadQueue, InFlightWork } from "./queue.js";
@@ -33,6 +33,8 @@ export { buildProposalContext } from "./mention.js";
 // them says the same thing as five of them — the answer is not standing on its evidence.
 const UNGROUNDED_SHOWN = 5;
 const NAME_TTL_MS = 60 * 60 * 1000;
+/** How often a pod looks for investigations another pod's shutdown cut short (agent/inflight ResumeQueue). */
+const RESUME_POLL_MS = 60_000;
 
 export class SlackApp {
   private app: App;
@@ -51,6 +53,8 @@ export class SlackApp {
    */
   private readonly unstored = new Map<string, UnstoredAlert>();
   private readonly inflight = new InFlightRegistry();
+  private readonly resume = new ResumeQueue();
+  private resumeTimer: NodeJS.Timeout | null = null;
   private readonly profileCache = new Map<string, { at: number; profile: { name: string; handle?: string; title?: string; deleted?: boolean } }>();
   private httpServer: Server | null = null;
   private verifyTimer: NodeJS.Timeout | null = null;
@@ -146,6 +150,7 @@ export class SlackApp {
       get inFlight() { return self.inFlight; },
       get unstored() { return self.unstored; },
       get inflight() { return self.inflight; },
+      get resume() { return self.resume; },
       get tourThreads() { return self.tourThreads; },
       get stopping() { return self.stopping; },
       get verifyTimer() { return self.verifyTimer; },
@@ -391,6 +396,12 @@ export class SlackApp {
     this.remediation.startVerificationPoller();
     this.digest.start();
     this.hostWatch.start();
+    // Cut investigations of the pod this one replaces land a little AFTER this pod is up (a rollout
+    // drains the old pod once the new one is ready), so this polls rather than looking once.
+    const resume = () => void this.alerts.resumeInterrupted().catch((e) => logger.warn(`[resume] pass failed: ${errDetail(e)}`));
+    this.resumeTimer = setInterval(resume, RESUME_POLL_MS);
+    this.resumeTimer.unref?.();
+    setTimeout(resume, 5_000).unref?.();
   }
 
   /**
@@ -405,11 +416,25 @@ export class SlackApp {
     const threads = new Map(cut.map((w) => [`${w.channel}/${w.threadTs}`, w]));
     logger.warn(`[slack] shutting down with ${cut.length} investigation(s) unfinished — telling ${threads.size} thread(s)`);
     await Promise.allSettled(
-      [...threads.values()].map((w) =>
-        this.app.client.chat
-          .postMessage({ channel: w.channel, thread_ts: w.threadTs, text: RESTART_NOTICE[w.kind] })
-          .catch((err) => logger.error(`[slack] restart notice not posted to ${w.threadTs}: ${errDetail(err)}`))
-      )
+      [...threads.values()].map(async (w) => {
+        // An alert's job is kept for the next pod (agent/inflight ResumeQueue). Its in-flight entry
+        // goes now: left to its TTL, a re-fire would join a thread nobody is answering (joinRunning).
+        // Whatever fails here, the thread is still told.
+        let kept = false;
+        if (w.kind === "alert") {
+          try {
+            if (w.resume) kept = await this.resume.save({ ...w.resume, cutAt: Date.now() });
+            this.unstored.delete(w.threadTs);
+            await this.inflight.remove(w.threadTs);
+          } catch (err) {
+            logger.warn(`[resume] could not set thread ${w.threadTs} aside: ${errDetail(err)}`);
+          }
+        }
+        await this.app.client.chat
+          .postMessage({ channel: w.channel, thread_ts: w.threadTs, text: kept ? RESUME_NOTICE : RESTART_NOTICE[w.kind] })
+          .catch((err) => logger.error(`[slack] restart notice not posted to ${w.threadTs}: ${errDetail(err)}`));
+        if (kept) logger.info(`[resume] thread ${w.threadTs} kept for the next pod`);
+      })
     );
   }
 
@@ -460,6 +485,7 @@ export class SlackApp {
     if (this.verifyTimer) clearTimeout(this.verifyTimer);
     this.digest.stop();
     this.hostWatch.stop();
+    if (this.resumeTimer) clearInterval(this.resumeTimer);
     await this.app.stop();
     if (this.httpServer) {
       await new Promise<void>((resolve) => this.httpServer!.close(() => resolve()));
