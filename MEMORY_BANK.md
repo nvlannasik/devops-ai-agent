@@ -2471,6 +2471,9 @@ log showed, and what changed:
   refresh (`credential_process` = `kubectl exec` into the agent pod) landed in an API VIP drop and the SDK
   threw `CredentialsProviderError` out of the process. The bench helper now retries for 5 minutes. The second
   run scored pass^3 50%, and three of its cases were the harness, not the agent: C11, C14 and A16 are pinned to
-  `worker3-vm` (deleted 2026-11-26), and C15 needs `BENCH_HOST_SNAPSHOTS=kubectl` (bench/README.md) or the
-  bench has no host snapshots at all. C11 now names worker1-raspi; C14 (its premise needs one pod to be the
-  biggest memory user on a small node) and A16 (it cordons its node — on two workers) wait for the owner.
+  `worker3-vm` (deleted 2026-11-26), and C15 needs `BENCH_HOST_SNAPSHOTS=kubectl` AND `VM_AGENT_TOKENS`
+  (bench/README.md; without the second the host tools are not registered and the call falls through to the
+  MCP server). C11 now names worker1-raspi; C14 (its premise needs one pod to be the biggest memory user on a
+  small node) and A16 (it cordons its node — on two workers) wait for the owner. Rerun with the harness
+  right: A05, C08, C11 and C15 each 3/3 — every affected case reached 3/3; the run-2 misses were one SQS
+  LLM timeout and one attempt each of A05 and C08.
