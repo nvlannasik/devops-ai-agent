@@ -411,8 +411,11 @@ test("harness counts prod runs and gate outcomes over 7 and 30 days", async () =
   assert.equal(h.runs7, 4);
   assert.equal(h.runs30, 9);
   assert.deepEqual(h.stats, [{ name: "log-gap", outcome: "nudge", d7: 2, d30: 5 }]);
-  assert.ok(calls.every((c) => /payload->>'source' = 'prod'/.test(c.sql)), "bench rows leaked into prod metrics");
+  assert.ok(calls.every((c) => /\bsource = 'prod'/.test(c.sql)), "bench rows leaked into prod metrics");
   assert.ok(calls.some((c) => /thread_ts NOT LIKE '%\/sub-%'/.test(c.sql)), "delegate runs counted as investigations");
+  // migrations/027: the stored columns, never the payload — a start payload is the whole first
+  // message (~20 KB), and reading two fields out of 403 of them took 1.7 s on 2026-11-30.
+  for (const c of calls) assert.doesNotMatch(c.sql, /payload->>'(source|phase|run|ms)'/, c.sql);
 });
 
 test("harness reads LLM latency per backend from prod runs only, over 7 days", async () => {
@@ -424,7 +427,8 @@ test("harness reads LLM latency per backend from prod runs only, over 7 days", a
   assert.deepEqual(h.llm, [{ backend: "private-llm-agus", calls: 12, p50: 4101, p95: 61000 }]);
   const sql = calls.find((c) => /kind = 'llm'/.test(c.sql))!.sql;
   // an llm row carries no source; the run's start row does
-  assert.match(sql, /kind = 'start'[\s\S]*payload->>'source' = 'prod'/);
+  assert.match(sql, /kind = 'start'[\s\S]*\bsource = 'prod'/);
+  assert.doesNotMatch(sql, /payload->>/, "both sides read stored columns (migrations/027)");
   assert.match(sql, /percentile_cont\(0\.95\)/);
   // Live 2026-10-08: /harness timed out on a 1 204-row table. The self-join compared
   // payload->>'run' pair by pair, de-TOASTing every llm payload (message content) per pair. Each
@@ -578,4 +582,14 @@ test("an incident's otelTraceId comes from its thread's newest top-level run sta
   assert.deepEqual(sql.params, ["1.1"]);
   const none = new DashboardQueries(stub([], (s) => (/FROM incidents WHERE id/.test(s) ? [{ id: 7, thread_ts: null }] : [])));
   assert.equal((await none.detail(7))!.otelTraceId, null);
+});
+
+test("a gate's drill-down reads the stored source column, never the payload's", async () => {
+  const calls: Call[] = [];
+  await new DashboardQueries(stub(calls)).harnessGate("unsafe-advice");
+  assert.equal(calls.length, 2);
+  for (const c of calls) {
+    assert.match(c.sql, /e\.source = 'prod'/);
+    assert.doesNotMatch(c.sql, /payload->>'source'/);
+  }
 });

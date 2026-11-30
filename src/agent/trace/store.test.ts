@@ -20,6 +20,8 @@ test("rows go in one INSERT, seven parameters each, payload as JSON text", async
   await new TraceStore(stub(calls)).insert([row(0), row(1)]);
   assert.equal(calls.length, 1);
   assert.match(calls[0]!.sql, /INSERT INTO agent_events/);
+  // Named columns: migrations/027 added generated ones, which a positional INSERT would collide with.
+  assert.match(calls[0]!.sql, /INSERT INTO agent_events \(thread_ts, seq, kind, name, outcome, payload, created_at\) VALUES/);
   assert.equal(calls[0]!.params.length, 14);
   assert.equal(calls[0]!.params[5], JSON.stringify(row(0).payload));
 });

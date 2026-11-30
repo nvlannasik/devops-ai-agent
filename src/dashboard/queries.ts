@@ -783,28 +783,30 @@ export class DashboardQueries {
         `SELECT count(*) FILTER (WHERE created_at > now() - interval '7 days') AS d7, count(*) AS d30
            FROM agent_events
           WHERE kind = 'start' AND created_at > now() - interval '30 days'
-            AND payload->>'source' = 'prod' AND payload->>'phase' = 'investigate'
+            AND source = 'prod' AND phase = 'investigate'
             AND thread_ts NOT LIKE '%/sub-%'`
       ),
       this.pool.query(
         `SELECT name, outcome,
                 count(*) FILTER (WHERE created_at > now() - interval '7 days') AS d7, count(*) AS d30
            FROM agent_events
-          WHERE kind = 'gate' AND created_at > now() - interval '30 days' AND payload->>'source' = 'prod'
+          WHERE kind = 'gate' AND created_at > now() - interval '30 days' AND source = 'prod'
           GROUP BY name, outcome ORDER BY count(*) DESC LIMIT 500`
       ),
       // An llm row has no source of its own — the run's start row says prod or bench. NOT a
       // self-join: on 2026-10-08 that timed out on a 1 204-row table, because comparing
       // payload->>'run' pair by pair de-TOASTs every llm payload (it holds the message content)
       // once per PAIR. Each side is extracted once, MATERIALIZED, and the join runs on two small
-      // text columns (measured 592 ms where the join had not finished in 20 s).
+      // text columns (measured 592 ms where the join had not finished in 20 s). Since migrations/027
+      // `run`, `source` and `ms` are stored columns, so neither side opens a payload at all: reading
+      // them out of a start payload (~20 KB, the whole first message) cost 1.4 s on 2026-11-30.
       this.pool.query(
         `WITH runs AS MATERIALIZED (
-           SELECT payload->>'run' AS run FROM agent_events
-            WHERE kind = 'start' AND payload->>'source' = 'prod' AND created_at > now() - interval '8 days'
+           SELECT run FROM agent_events
+            WHERE kind = 'start' AND source = 'prod' AND created_at > now() - interval '8 days'
          ), llm AS MATERIALIZED (
-           SELECT name, payload->>'run' AS run, (payload->>'ms')::numeric AS ms FROM agent_events
-            WHERE kind = 'llm' AND created_at > now() - interval '7 days' AND jsonb_typeof(payload->'ms') = 'number'
+           SELECT name, run, ms FROM agent_events
+            WHERE kind = 'llm' AND created_at > now() - interval '7 days' AND ms IS NOT NULL
          )
          SELECT coalesce(l.name, '(unknown)') AS backend, count(*) AS n,
                 percentile_cont(0.5) WITHIN GROUP (ORDER BY l.ms) AS p50,
@@ -828,7 +830,7 @@ export class DashboardQueries {
         `SELECT to_char(d, 'YYYY-MM-DD') AS day, count(e.id) AS n
            FROM generate_series(date_trunc('day', now()) - interval '29 days', date_trunc('day', now()), interval '1 day') d
            LEFT JOIN agent_events e
-             ON e.kind = 'gate' AND e.name = $1 AND e.payload->>'source' = 'prod'
+             ON e.kind = 'gate' AND e.name = $1 AND e.source = 'prod'
             AND e.created_at >= d AND e.created_at < d + interval '1 day'
           GROUP BY d ORDER BY d`,
         [name]
@@ -843,7 +845,7 @@ export class DashboardQueries {
               WHERE thread_ts = split_part(e.thread_ts, '/', 1) AND ${TOP_LEVEL}
               ORDER BY id DESC LIMIT 1
            ) i ON true
-          WHERE e.kind = 'gate' AND e.name = $1 AND e.payload->>'source' = 'prod'
+          WHERE e.kind = 'gate' AND e.name = $1 AND e.source = 'prod'
           ORDER BY e.created_at DESC, e.id DESC LIMIT 100`,
         [name]
       ),
