@@ -312,10 +312,13 @@ export const config = {
 
   // Recurrences (agent/incidents/repeat.ts, 2026-11-24): the same alert on the same subject resolved
   // within REPEAT_WINDOW_HOURS (24; 0 = off) is investigated from that incident's root cause with
-  // REPEAT_MAX_ITERATIONS (5, against the usual 10) — about half the tokens went to such repeats.
+  // REPEAT_MAX_ITERATIONS (3) — about half the tokens went to such repeats. It was 5, half of the
+  // usual 10, but a fresh run stops on its own at a median 6 LLM calls: measured 2026-11-29/30, all 13
+  // recurrences used all 5 and saved 29 % of the tokens and 5 % of the time. 3 is half of what a fresh
+  // run really spends — two rounds of tool calls to check the old cause, then the answer.
   repeat: {
     windowHours: nonNegativeInt(process.env.REPEAT_WINDOW_HOURS, 24, "REPEAT_WINDOW_HOURS"),
-    maxIterations: positiveInt(process.env.REPEAT_MAX_ITERATIONS, 5, "REPEAT_MAX_ITERATIONS"),
+    maxIterations: positiveInt(process.env.REPEAT_MAX_ITERATIONS, 3, "REPEAT_MAX_ITERATIONS"),
   },
 
   // C1: the daily health digest (agent/digest) — host headroom and disk forecast from the host history,
