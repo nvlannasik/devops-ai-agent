@@ -38,7 +38,8 @@ does not mind many folders; they mind long files.
 - A separate dashboard repository (Vite + React + TypeScript) reaching the agent only through an
   OpenAPI-described API, with its TypeScript types generated from that spec.
 - The API designed so the dashboard can later write (CRUD), not only read.
-- Agent answer quality at least equal to the TypeScript agent, measured by the existing bench.
+- Agent answer quality at least equal to the TypeScript agent, measured by the existing bench once
+  every service is migrated (section 10).
 
 **Non-goals**
 - New product features during the rewrite. The CRUD dashboard features the owner plans come after
@@ -135,6 +136,9 @@ design follows it and adds `pkg/` for shared helpers, as the owner expects.
 - One Go monorepo.
 - TypeScript repositories frozen; downtime acceptable.
 - Layout by domain; short files matter more than folder count.
+- The bench runs once, after every service is migrated — not as a gate on each phase.
+- The dashboard is published through the Ingress, and signs people in with Nightjar's own
+  user/member login, a later feature with its own design (section 8).
 
 **Made in this design** (the owner may overturn any)
 - Product name **Nightjar** (owner, 2026-12-05). Repositories `nightjar` (Go, module
@@ -144,10 +148,9 @@ design follows it and adds `pkg/` for shared helpers, as the owner expects.
   GitOps changes each component's image repository once, at its cutover.
 - The stack in section 7; standard library first (`net/http`, `log/slog`, `testing`), configuration
   from environment variables without a framework.
-- The dashboard is authenticated by oauth2-proxy in front of it (already deployed for Headlamp); the
-  agent API trusts the forwarded user header from inside the cluster only and records it on writes.
-  The current shared-password login (`DASHBOARD_PASSWORD`) is dropped.
-- The bench is the release gate for the agent (section 10).
+- Until the user/member login exists, no Ingress is created for the dashboard or the API: both are
+  reached by port-forward, as the dashboard is today, so an API that can write is never public without
+  a login in front of it.
 
 ## 6. Architecture
 
@@ -264,11 +267,15 @@ nightjar/
 - `src/api/` is generated from `nightjar`'s `api/openapi.yaml` at a pinned release tag
   (`scripts/gen-api.sh`); hand edits there are not allowed. A spec change shows every page it breaks
   at compile time.
-- The agent serves `/api/*` on its existing dashboard port; the Ingress routes `/` to the dashboard
-  and `/api/` to the agent, both behind oauth2-proxy.
+- The agent serves `/api/*` on its existing dashboard port. Published, the Ingress routes `/` to the
+  dashboard and `/api/` to the agent.
+- **Sign-in is Nightjar's own user/member login** (owner, 2026-12-05), designed separately and built
+  after this rewrite: accounts owned by a `users` domain in the agent (Postgres), hashed passwords,
+  sessions, and roles that decide who may write. This design only leaves the seam: every `/api/*`
+  route passes one auth middleware from the first commit, and every write records an acting user.
+  The Ingress is created in the same release as the login, never before (section 5).
 - Writes (CRUD) are out of scope now; the API is shaped for them: resources with stable IDs, `PATCH`
-  with validation in the owning domain's service, the acting user recorded from the oauth2-proxy
-  header.
+  with validation in the owning domain's service.
 
 ## 9. Order of work and cutover
 
@@ -280,8 +287,9 @@ The TypeScript repositories stay frozen until phase 4 completes, then are archiv
 | 0. Foundation | monorepo, `pkg/*`, `internal/contracts` (all five), CI (lint, test, multi-arch build), Dockerfile targets | CI green; contract types reviewed against the TS sources |
 | 1. mcp-server | every tool (63 today), HTTP + SQS transports, auth, write-tool gate | the TS agent works unchanged against the Go mcp-server; contract tests for the Loki empty answer, OOM recommendation and find-by-name hint pass |
 | 2. worker | LLM bridge (both API formats), GitOps ops against GitHub Enterprise | SQS round trips with the TS agent; GitOps ops pass their tests (GitOps stays disabled in the cluster) |
-| 3. agent | everything in `internal/agent`, the API in `api/openapi.yaml`, bench and replay | bench parity (section 10); Slack, Alertmanager, vm-agent and digest work in the cluster |
-| 4. dashboard | `nightjar-dashboard`, umbrella chart component, Ingress + oauth2-proxy | every page of today renders from the API |
+| 3. agent | everything in `internal/agent`, the API in `api/openapi.yaml`, bench and replay | every replay case passes; Slack, Alertmanager, vm-agent and digest work in the cluster |
+| 4. dashboard | `nightjar-dashboard`, umbrella chart component (no Ingress yet) | every page of today renders from the API over port-forward |
+| 5. bench | the full bench on the Go stack | compared with the last TypeScript results in `bench/results/history.jsonl` (section 10) |
 
 Phases 3 and 4 may overlap once the API spec is stable.
 
@@ -291,10 +299,11 @@ Phases 3 and 4 may overlap once the API spec is stable.
   for the same cases, not translated line by line. A guard without its tests is not done.
 - **Contract tests** in `internal/contracts`: a golden JSON per message/response shape, taken from
   the TypeScript implementation before the freeze; both sides must round-trip it.
-- **Bench parity.** Before the freeze the TypeScript agent runs the full bench once on the backends
-  configured then; that run is the baseline. The Go agent replaces it only when, on the same cases and
-  backends, its pass rate is equal or better overall and no case regresses from pass to fail without
-  a written reason. The bench costs LLM tokens; it runs at phase 3's end, not on every commit.
+- **Bench, once everything is migrated** (owner, 2026-12-05). No new TypeScript baseline is run;
+  the reference is the TypeScript agent's last recorded results in `bench/results/history.jsonl`.
+  The Go stack runs the full bench once after phase 4. A case that passed before and fails now gets
+  a fix or a written reason. Backends may differ from the recorded run's; the comparison names them.
+  During phases 1–4 the replay cases (offline, no LLM cost) are the behaviour check.
 - **Resource report** at each cutover: memory and CPU per service from metrics-server, before and
   after. Informative, not a gate.
 
@@ -322,14 +331,14 @@ Phases 3 and 4 may overlap once the API spec is stable.
 **Not preserved across the cutover** (development cluster; owner accepts downtime):
 - Valkey contents (conversation windows, thread skills, in-flight and resume entries, thread
   locks). Key names may stay the same, but a thread mid-conversation at cutover starts fresh.
-- The current dashboard's shared-password login and its separate port reached by port-forward:
-  the new dashboard is served through the Ingress behind oauth2-proxy (section 8).
+- The current dashboard's shared-password login (`DASHBOARD_PASSWORD`): replaced by the user/member
+  login when it ships; until then the new dashboard, like today's, is reached by port-forward.
 
 ## 12. Risks
 
 | Risk | Mitigation |
 |---|---|
-| A guard's behaviour is lost in translation | behaviour tests per guard; bench parity |
+| A guard's behaviour is lost in translation | behaviour tests per guard; replay cases per phase; the bench after migration |
 | A silent contract changes | `internal/contracts` + golden tests; external contracts (vm-agent, LLM SQS) tested against captured payloads |
 | MCP Go SDK gaps vs the TS SDK | phase 1 proves it first, on the smallest service |
 | The rewrite stalls half done | phases each end with a working cluster; TS stays runnable until phase 4 |
