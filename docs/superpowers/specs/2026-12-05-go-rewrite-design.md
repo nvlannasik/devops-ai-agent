@@ -285,7 +285,7 @@ The TypeScript repositories stay frozen until phase 4 completes, then are archiv
 | Phase | Delivers | Done when |
 |---|---|---|
 | 0. Foundation | monorepo, `pkg/*`, `internal/contracts` (all five), CI (lint, test, multi-arch build), Dockerfile targets | CI green; contract types reviewed against the TS sources |
-| 1. mcp-server | every tool (63 today), HTTP + SQS transports, auth, write-tool gate | the TS agent works unchanged against the Go mcp-server; contract tests for the Loki empty answer, OOM recommendation and find-by-name hint pass |
+| 1. mcp-server | every tool (67 today: 56 read, 11 write), HTTP + SQS transports, auth, write-tool gate | the TS agent works unchanged against the Go mcp-server; contract tests for the Loki empty answer, OOM recommendation and find-by-name hint pass |
 | 2. worker | LLM bridge (both API formats), GitOps ops against GitHub Enterprise | SQS round trips with the TS agent; GitOps ops pass their tests (GitOps stays disabled in the cluster) |
 | 3. agent | everything in `internal/agent`, the API in `api/openapi.yaml`, bench and replay | every replay case passes; Slack, Alertmanager, vm-agent and digest work in the cluster |
 | 4. dashboard | `nightjar-dashboard`, umbrella chart component (no Ingress yet) | every page of today renders from the API over port-forward |
