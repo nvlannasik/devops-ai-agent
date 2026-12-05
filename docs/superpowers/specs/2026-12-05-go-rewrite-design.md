@@ -1,10 +1,11 @@
-# Go rewrite of the DevOps AI stack — design
+# Nightjar: Go rewrite of the DevOps AI stack — design
 
 Date: 2026-12-05. Status: draft for the owner's approval.
 
 ## 1. Intent
 
-Rewrite the three backend services of the DevOps AI stack — `devops-ai-agent`, `devops-mcp-server`
+Rewrite the three backend services of the DevOps AI stack — released under the product name
+**Nightjar** (chosen 2026-12-05; brand in `docs/brand/nightjar/`) — — `devops-ai-agent`, `devops-mcp-server`
 and `devops-ai-agent-worker` (llm-worker) — from TypeScript/Node to Go, in one Go monorepo, and move
 the agent's built-in dashboard into its own React repository that talks to the agent only through a
 typed JSON API.
@@ -136,9 +137,11 @@ design follows it and adds `pkg/` for shared helpers, as the owner expects.
 - Layout by domain; short files matter more than folder count.
 
 **Made in this design** (the owner may overturn any)
-- Repository names `devops-ai` (Go) and `devops-ai-dashboard` (React); images keep today's names
-  (`nvlannasik/devops-ai-agent`, `nvlannasik/devops-mcp-server`, `nvlannasik/llm-worker`) plus
-  `nvlannasik/devops-ai-dashboard`, so GitOps only bumps tags.
+- Product name **Nightjar** (owner, 2026-12-05). Repositories `nightjar` (Go, module
+  `github.com/nvlannasik/nightjar`) and `nightjar-dashboard` (React); images
+  `nvlannasik/nightjar-agent`, `nvlannasik/nightjar-mcp`, `nvlannasik/nightjar-worker`,
+  `nvlannasik/nightjar-dashboard`; the Slack app is named Nightjar with the brand's app icon.
+  GitOps changes each component's image repository once, at its cutover.
 - The stack in section 7; standard library first (`net/http`, `log/slog`, `testing`), configuration
   from environment variables without a framework.
 - The dashboard is authenticated by oauth2-proxy in front of it (already deployed for Headlamp); the
@@ -165,10 +168,10 @@ design follows it and adds `pkg/` for shared helpers, as the owner expects.
 Three binaries from one module, three images, deployed separately by the umbrella chart exactly as
 today. `cmd/bench` is a fourth binary for the bench and replay tools; it is not deployed.
 
-### 6.1 Repository layout (`devops-ai`)
+### 6.1 Repository layout (`nightjar`)
 
 ```
-devops-ai/
+nightjar/
 ├── cmd/{agent,mcp-server,worker,bench}/main.go   # wiring only: config → dependencies → run
 ├── api/openapi.yaml                              # dashboard API contract
 ├── internal/
@@ -252,13 +255,13 @@ devops-ai/
 | Tests | `testing` + table tests; `testcontainers-go` only where a real Postgres is needed |
 | Lint | `golangci-lint` with the rules in 6.3 and `depguard` |
 
-## 8. Dashboard (`devops-ai-dashboard`)
+## 8. Dashboard (`nightjar-dashboard`)
 
 - Vite + React + TypeScript. Node builds it; the image serves the static bundle.
 - Pages at least those of today (`docs/DASHBOARD.md`): overview, incidents (list, detail,
   postmortem), postmortems, topology, cluster map, memory (alerts, threads), people, harness, bench,
   context, prompt.
-- `src/api/` is generated from `devops-ai`'s `api/openapi.yaml` at a pinned release tag
+- `src/api/` is generated from `nightjar`'s `api/openapi.yaml` at a pinned release tag
   (`scripts/gen-api.sh`); hand edits there are not allowed. A spec change shows every page it breaks
   at compile time.
 - The agent serves `/api/*` on its existing dashboard port; the Ingress routes `/` to the dashboard
@@ -278,7 +281,7 @@ The TypeScript repositories stay frozen until phase 4 completes, then are archiv
 | 1. mcp-server | every tool (63 today), HTTP + SQS transports, auth, write-tool gate | the TS agent works unchanged against the Go mcp-server; contract tests for the Loki empty answer, OOM recommendation and find-by-name hint pass |
 | 2. worker | LLM bridge (both API formats), GitOps ops against GitHub Enterprise | SQS round trips with the TS agent; GitOps ops pass their tests (GitOps stays disabled in the cluster) |
 | 3. agent | everything in `internal/agent`, the API in `api/openapi.yaml`, bench and replay | bench parity (section 10); Slack, Alertmanager, vm-agent and digest work in the cluster |
-| 4. dashboard | `devops-ai-dashboard`, umbrella chart component, Ingress + oauth2-proxy | every page of today renders from the API |
+| 4. dashboard | `nightjar-dashboard`, umbrella chart component, Ingress + oauth2-proxy | every page of today renders from the API |
 
 Phases 3 and 4 may overlap once the API spec is stable.
 
@@ -299,19 +302,19 @@ Phases 3 and 4 may overlap once the API spec is stable.
 
 - `build/Dockerfile` builds each binary for `linux/amd64` and `linux/arm64` on a distroless static
   base; the agent's image also carries `aws_signing_helper`.
-- The umbrella chart (`devops-ai-helm-charts`) keeps its values and `_validate.tpl`; image tags change
-  per phase. The dashboard becomes a fourth component with its own Deployment and Service.
+- The umbrella chart (`devops-ai-helm-charts`) keeps its values and `_validate.tpl`; each component's image
+  repository moves to its `nightjar-*` name at its cutover (section 5), and tags change per phase. The dashboard becomes a fourth component with its own Deployment and Service.
 - GitOps (`gitops-devops-ai-manifest`) bumps chart and image versions per phase, as today.
 
 ## 11a. Carried over as-is, and what is not preserved
 
-**Moves into `devops-ai` unchanged** (content, not code to translate):
+**Moves into `nightjar` unchanged** (content, not code to translate):
 - `prompts/system.md` and `prompts/skills/*.md` — shipped as files in the image and read at start,
   as today (editable by replacing the file, not by rebuilding). The skill frontmatter format, the
   8000-char cap and every test that loads the shipped directory come with them.
 - `migrations/001…027` (next file stays `028_*.sql`), `bench/cases/`, `replay/cases/`.
 - `vm-agent/` (the Python host agent that lives inside `devops-ai-agent` today) moves to
-  `devops-ai/vm-agent/` untouched; `homelab-k8s` pins its commit from the new repository.
+  `nightjar/vm-agent/` untouched; `homelab-k8s` pins its commit from the new repository.
 - `MEMORY_BANK.md`, `docs/`, and the per-repo `CLAUDE.md` "Gotchas": they record why each guard,
   gate and contract exists. Every gotcha is either kept as behaviour (with its test) or dropped with a
   written reason in the new repo's `MEMORY_BANK.md` — never lost silently.

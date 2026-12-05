@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Nightjar">
+  <rect width="120" height="120" rx="26" fill="#0E1526"/>
+  <path d="M8 74 L30 68 C38 54 54 46 72 46 C88 46 98 52 102 58 L112 61 L102 64 C96 72 84 75 68 75 L30 75 Z" fill="#E7ECF5"/>
+  <circle cx="86" cy="57" r="12" fill="#F2B544"/>
+</svg>

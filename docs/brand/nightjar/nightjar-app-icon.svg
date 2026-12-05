@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Nightjar">
+  <rect width="512" height="512" rx="116" fill="#0E1526"/>
+  <g transform="translate(37 37) scale(3.65)">
+    <path d="M8 74 L30 68 C38 54 54 46 72 46 C88 46 98 52 102 58 L112 61 L102 64 C96 72 84 75 68 75 L30 75 Z" fill="#E7ECF5"/>
+    <path d="M96 63 Q102 64 106 62" stroke="#0E1526" stroke-width="2" stroke-linecap="round" fill="none"/>
+    <circle cx="86" cy="55" r="8" fill="#F2B544"/>
+    <circle cx="88" cy="55" r="3.5" fill="#0E1526"/>
+    <rect x="4" y="79" width="112" height="7" rx="3.5" fill="#A9B4C8"/>
+  </g>
+</svg>
